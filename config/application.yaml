@@ -1,0 +1,10 @@
+application:
+  name: mt5-human
+  environment: development
+
+safety:
+  human_confirmation_required: true
+  automated_order_execution: false
+
+desktop:
+  screenshot_directory: data/screenshots

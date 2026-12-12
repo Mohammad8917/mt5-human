@@ -290,6 +290,55 @@ def test_capture_live_terminal_stops_if_window_disappears_after_activation(
 
 
 
+
+def test_capture_live_terminal_rechecks_foreground_before_screenshot(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The target must remain foreground after geometry refresh and before capture."""
+    from mt5_human.desktop.window_manager import WindowInfo
+
+    window = WindowInfo(
+        "Metagold-Server",
+        0,
+        0,
+        1280,
+        720,
+        window_handle=100,
+        process_id=200,
+    )
+
+    class FakeWindowManager:
+        def __init__(
+            self,
+            executable_path: Path = main_module.DEFAULT_TERMINAL_PATH,
+        ) -> None:
+            pass
+
+        def find_mt5_window(self, title: str) -> WindowInfo:
+            return window
+
+    class FakeWindowFocus:
+        def __init__(self) -> None:
+            self.active_checks = iter([True, False])
+
+        def activate(self, target: object) -> bool:
+            return True
+
+        def is_active(self, target: object) -> bool:
+            return next(self.active_checks)
+
+    class ForbiddenCapture:
+        def __init__(self, output_dir: Path) -> None:
+            pytest.fail("Screenshot capture must not start after foreground loss")
+
+    monkeypatch.setattr(main_module, "WindowManager", FakeWindowManager)
+    monkeypatch.setattr(main_module, "WindowFocus", FakeWindowFocus)
+    monkeypatch.setattr(main_module, "ScreenCapture", ForbiddenCapture)
+    monkeypatch.setattr(main_module.time, "sleep", lambda seconds: None)
+
+    with pytest.raises(SystemExit, match="lost foreground"):
+        main_module._capture_live_terminal("Metagold-Server", Path("screenshots"))
+
 def test_capture_live_terminal_rejects_replaced_native_window(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

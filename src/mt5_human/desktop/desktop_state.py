@@ -5,9 +5,9 @@ Version: v1.00
 Python: 3.13.17+
 """
 
+import math
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field
-import math
 from datetime import UTC, datetime
 
 from mt5_human.desktop.window_manager import WindowInfo

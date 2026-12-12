@@ -153,9 +153,9 @@ def test_application_rejects_unsafe_trading_configuration(
 ) -> None:
     config_path = tmp_path / "unsafe.yaml"
     config_path.write_text(
-        "app:\\n  name: mt5-human\\n  version: '1.00'\\nsafety:\\n  "
+        "app:\n  name: mt5-human\n  version: '1.00'\nsafety:\n  "
         + safety_yaml
-        + "\\n",
+        + "\n",
         encoding="utf-8",
     )
 

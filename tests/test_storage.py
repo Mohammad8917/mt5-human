@@ -6,6 +6,8 @@ Python: 3.13.17+
 """
 
 import sqlite3
+
+import pytest
 from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -318,3 +320,18 @@ def test_analysis_repository_rejects_missing_insert_id(monkeypatch) -> None:
 
     with pytest.raises(RuntimeError, match="analysis report ID"):
         repository.save(report)
+
+
+def test_observation_repository_rejects_invalid_record_type() -> None:
+    with pytest.raises(TypeError, match="obs must be an Observation"):
+        ObservationRepository().save(None)
+
+
+def test_screenshot_repository_rejects_invalid_record_type() -> None:
+    with pytest.raises(TypeError, match="evidence must be a VisualEvidence"):
+        ScreenshotRepository().save(None)
+
+
+def test_analysis_repository_rejects_invalid_record_type() -> None:
+    with pytest.raises(TypeError, match="report must be an AnalysisReport"):
+        AnalysisRepository().save(None)

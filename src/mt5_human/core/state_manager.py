@@ -1,0 +1,58 @@
+"""Manage application state and notify registered subscribers.
+
+Responsibility: Manage application state only.
+Version: v1.00
+Python: 3.13.17+
+"""
+
+import logging
+from collections.abc import Callable
+from enum import Enum
+
+
+logger = logging.getLogger(__name__)
+
+
+class AppState(str, Enum):
+    """Supported application lifecycle states."""
+
+    IDLE = "idle"
+    RUNNING = "running"
+    STOPPED = "stopped"
+    ERROR = "error"
+
+
+StateChangeHandler = Callable[[AppState], None]
+
+
+class StateManager:
+    """Keep the current application state and notify subscribers on changes."""
+
+    def __init__(self) -> None:
+        self._state = AppState.IDLE
+        self._subscribers: list[StateChangeHandler] = []
+
+    def get_state(self) -> AppState:
+        """Return the current application state."""
+        return self._state
+
+    def set_state(self, new_state: AppState) -> None:
+        """Update the state and notify subscribers when it actually changes."""
+        if not isinstance(new_state, AppState):
+            raise TypeError("new_state must be an AppState")
+
+        if new_state is self._state:
+            return
+
+        self._state = new_state
+        for handler in tuple(self._subscribers):
+            try:
+                handler(new_state)
+            except Exception:
+                logger.exception("State change subscriber failed")
+
+    def subscribe(self, handler: StateChangeHandler) -> None:
+        """Register a handler to receive subsequent state changes."""
+        if not callable(handler):
+            raise TypeError("handler must be callable")
+        self._subscribers.append(handler)

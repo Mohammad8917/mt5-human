@@ -11,7 +11,8 @@ import pytest
 
 from mt5_human.contracts.observations import Observation
 from mt5_human.core.application import Application
-from mt5_human.core.state_manager import AppState
+from mt5_human.core.lifecycle import Lifecycle
+from mt5_human.core.state_manager import AppState, StateManager
 from mt5_human.intelligence.reasoning.analysis_report import AnalysisReport
 
 
@@ -109,6 +110,27 @@ def test_application_rejects_non_mapping_ocr_configuration(
 
     with pytest.raises(TypeError, match="ocr"):
         Application(config_path=str(config_path))
+
+
+def test_application_authorizes_only_safe_ui_actions(tmp_path: Path) -> None:
+    app = Application(config_path=str(write_config(tmp_path)))
+
+    app.authorize_interaction("switch_symbol")
+    with pytest.raises(PermissionError):
+        app.authorize_interaction("place_order")
+    with pytest.raises(PermissionError):
+        app.authorize_interaction("unknown_action")
+
+
+def test_application_requires_lifecycle_and_state_manager_to_share_state(
+    tmp_path: Path,
+) -> None:
+    with pytest.raises(ValueError, match="must share one state source"):
+        Application(
+            config_path=str(write_config(tmp_path)),
+            state_manager=StateManager(),
+            lifecycle=Lifecycle(StateManager()),
+        )
 
 
 def test_application_initializes_default_collaborators(tmp_path: Path) -> None:

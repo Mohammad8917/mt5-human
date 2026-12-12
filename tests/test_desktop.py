@@ -283,7 +283,11 @@ def test_process_executable_path_fails_when_process_cannot_be_opened(
         module.ctypes,
         "windll",
         SimpleNamespace(
-            kernel32=SimpleNamespace(OpenProcess=lambda access, inherit, pid: 0)
+            kernel32=SimpleNamespace(
+            OpenProcess=lambda access, inherit, pid: 0,
+            QueryFullProcessImageNameW=lambda handle, flags, buffer, size: 0,
+            CloseHandle=lambda handle: 1,
+        )
         ),
         raising=False,
     )
@@ -1174,6 +1178,12 @@ def test_native_window_geometry_fails_when_get_window_rect_fails(
         raising=False,
     )
     window = SimpleNamespace(title="MetaTrader 5", _hWnd=321)
+    monkeypatch.setattr(WindowManager, "_window_process_id", staticmethod(lambda hwnd: 456))
+    monkeypatch.setattr(
+        WindowManager,
+        "_process_executable_path",
+        staticmethod(lambda process_id: Path(r"C:\\Program Files\\MetaTrader 5\\terminal64.exe")),
+    )
     monkeypatch.setitem(
         sys.modules,
         "pygetwindow",
@@ -1211,6 +1221,12 @@ def test_native_window_geometry_defaults_to_96_dpi_when_api_is_unavailable(
         raising=False,
     )
     window = SimpleNamespace(title="MetaTrader 5", _hWnd=321)
+    monkeypatch.setattr(WindowManager, "_window_process_id", staticmethod(lambda hwnd: 456))
+    monkeypatch.setattr(
+        WindowManager,
+        "_process_executable_path",
+        staticmethod(lambda process_id: Path(r"C:\\Program Files\\MetaTrader 5\\terminal64.exe")),
+    )
     monkeypatch.setitem(
         sys.modules,
         "pygetwindow",

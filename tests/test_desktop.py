@@ -60,6 +60,11 @@ def test_find_mt5_window_returns_window_info(monkeypatch: pytest.MonkeyPatch) ->
         "_process_executable_path",
         staticmethod(lambda process_id: Path(r"C:\\Program Files\\MetaTrader 5\\terminal64.exe")),
     )
+    monkeypatch.setattr(
+        WindowManager,
+        "_physical_geometry",
+        staticmethod(lambda candidate: (10, 20, 1280, 720, 1.0)),
+    )
     fake_pygetwindow = SimpleNamespace(getWindowsWithTitle=lambda title: [window])
     monkeypatch.setitem(sys.modules, "pygetwindow", fake_pygetwindow)
 

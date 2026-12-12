@@ -11,7 +11,7 @@ from typing import Any
 
 from mt5_human.core.configuration import Configuration
 from mt5_human.core.event_bus import EventBus
-from mt5_human.core.lifecycle import Lifecycle, LifecycleState
+from mt5_human.core.lifecycle import Lifecycle
 from mt5_human.core.observation_pipeline import ObservationPipeline
 from mt5_human.core.state_manager import AppState, StateManager
 from mt5_human.desktop.window_manager import WindowInfo

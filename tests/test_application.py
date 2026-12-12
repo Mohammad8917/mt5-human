@@ -243,3 +243,17 @@ def test_application_initializes_default_collaborators(tmp_path: Path) -> None:
     assert app.interaction_guard is not None
     assert app.analysis_panel is not None
     assert app.terminal_panel is not None
+
+def test_application_reuses_state_manager_from_injected_lifecycle(
+    tmp_path: Path,
+) -> None:
+    state_manager = StateManager()
+    lifecycle = Lifecycle(state_manager)
+
+    app = Application(
+        config_path=str(write_config(tmp_path)),
+        lifecycle=lifecycle,
+    )
+
+    assert app.state_manager is state_manager
+    assert app.lifecycle is lifecycle

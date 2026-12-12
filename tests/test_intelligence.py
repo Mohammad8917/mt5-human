@@ -15,7 +15,9 @@ from mt5_human.contracts.evidence import VisualEvidence
 from mt5_human.contracts.observations import Observation
 from mt5_human.intelligence import AnalysisReport as PublicAnalysisReport
 from mt5_human.intelligence.reasoning import AnalysisReport
-from mt5_human.intelligence.reasoning.analysis_report import AnalysisReport as DirectAnalysisReport
+from mt5_human.intelligence.reasoning.analysis_report import (
+    AnalysisReport as DirectAnalysisReport,
+)
 
 
 @pytest.fixture

@@ -72,7 +72,7 @@ def test_observation_source(reader: ChartReader) -> None:
     [
         ("XAUUSD", "XAUUSD"),
         ("BTCUSD", "BTCUSD"),
-        ("US30", "US30"),
+        ("GER40", "GER40"),
         ("eurusd", "EURUSD"),
         ("(EURUSD)", "EURUSD"),
     ],

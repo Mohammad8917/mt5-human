@@ -1,51 +1,112 @@
-mt5-human/
-├── pyproject.toml
-├── README.md
-├── config/
-│   └── application.yaml
-├── src/
-│   └── mt5_human/
-│       ├── __init__.py
-│       ├── main.py
-│       ├── contracts/
-│       │   ├── __init__.py
-│       │   ├── observations.py
-│       │   └── evidence.py
-│       ├── core/
-│       │   ├── __init__.py
-│       │   └── application.py
-│       ├── desktop/
-│       │   ├── __init__.py
-│       │   ├── window_manager.py
-│       │   └── screen_capture.py
-│       ├── vision/
-│       │   ├── __init__.py
-│       │   └── text_recognition.py
-│       ├── charts/
-│       │   ├── __init__.py
-│       │   └── chart_reader.py
-│       ├── interaction/
-│       │   ├── __init__.py
-│       │   └── permissions/
-│       │       ├── __init__.py
-│       │       ├── allowed_actions.py
-│       │       └── interaction_guard.py
-│       ├── manual_trading/
-│       │   ├── __init__.py
-│       │   └── trading_policy.py
-│       └── intelligence/
-│           ├── __init__.py
-│           └── reasoning/
-│               ├── __init__.py
-│               └── analysis_report.py
-├── tests/
-│   ├── __init__.py
-│   ├── test_contracts.py
-│   ├── test_desktop.py
-│   ├── test_vision.py
-│   ├── test_charts.py
-│   └── test_safety.py
-├── data/
-│   └── screenshots/
-└── docs/
-    └── ROADMAP.md
+# MT5-Human
+
+A Python visual-assistance foundation for a human-operated MetaTrader 5 terminal.
+
+The application observes the terminal through its visible desktop window. It does not use the MetaTrader 5 Python API or an MQL5 bridge for terminal control, and it does not place, modify, or close trades. All trading decisions and order actions remain under human control.
+
+## Current end-to-end workflow
+
+Running the application from the repository root performs this workflow:
+
+1. Load and validate `config/application.yaml`.
+2. Check whether `terminal64.exe` is already running; launch it when it is not.
+3. Wait for the configured MT5 window title, maximize and activate the window, and verify foreground focus.
+4. Capture the window to a PNG file.
+5. Calculate a SHA-256 digest for the captured image.
+6. Run Tesseract OCR using the configured language and confidence threshold.
+7. Extract visible chart symbol and timeframe labels from OCR text.
+8. Persist screenshot evidence, OCR and chart observations, and an evidence-backed analysis report in SQLite.
+9. Publish application lifecycle and completion events and display the stored-record counts.
+
+The chart reader currently extracts visible labels only. It does not perform technical analysis or produce trading signals. The report explicitly requires human review and does not generate a trading recommendation.
+
+## Run
+
+Use Python 3.13 or newer. On Windows, ensure MetaTrader 5 and Tesseract OCR are installed and that Tesseract is available on `PATH`.
+
+Install the project and development dependencies:
+
+```powershell
+uv sync --extra dev
+```
+
+Run the automated test suite and quality checks:
+
+```powershell
+uv run pytest -v
+uv run ruff check src/ tests/
+uv run mypy src/
+```
+
+Start the live MT5 workflow from the repository root:
+
+```powershell
+uv run python -m mt5_human.main
+```
+
+The program prints `MT5_SCREENSHOT=...` when the screenshot is saved and `MT5_ANALYSIS=...` after the OCR and persistence workflow completes.
+
+## Configuration
+
+Edit `config/application.yaml`:
+
+- `desktop.terminal_executable`: path to `terminal64.exe`.
+- `desktop.window_title`: text used to locate the intended MT5 window. The committed default matches the current Metagold demo terminal title.
+- `desktop.screenshot_directory`: destination for captured PNG files.
+- `ocr.languages`: Tesseract language expression, currently `fas+eng`.
+- `ocr.confidence_threshold`: minimum OCR confidence, from `0.0` to `1.0`.
+
+The application expects to be started from the repository root so the relative configuration and data paths resolve consistently.
+
+## Current source layout
+
+```text
+src/mt5_human/
+├── main.py
+├── charts/
+│   └── chart_reader.py
+├── contracts/
+│   ├── evidence.py
+│   └── observations.py
+├── core/
+│   ├── application.py
+│   ├── configuration.py
+│   ├── event_bus.py
+│   ├── lifecycle.py
+│   ├── observation_pipeline.py
+│   └── state_manager.py
+├── desktop/
+│   ├── desktop_state.py
+│   ├── screen_capture.py
+│   ├── terminal_launcher.py
+│   ├── window_focus.py
+│   └── window_manager.py
+├── intelligence/reasoning/
+│   └── analysis_report.py
+├── interaction/permissions/
+│   ├── allowed_actions.py
+│   └── interaction_guard.py
+├── interface/
+│   ├── analysis_panel.py
+│   ├── dashboard.py
+│   └── terminal_panel.py
+├── manual_trading/
+│   └── trading_policy.py
+├── storage/
+│   ├── analysis_repository.py
+│   ├── database.py
+│   ├── observation_repository.py
+│   └── screenshot_repository.py
+└── vision/
+    ├── coordinate_mapper.py
+    ├── image_preprocessor.py
+    └── text_recognition.py
+```
+
+## Current boundaries and remaining work
+
+- The live capture-to-OCR-to-chart-label-to-SQLite-report path is implemented as the current vertical slice.
+- The interaction permission policy is deny-first, but a general mouse/keyboard action executor is not part of this workflow.
+- Chart interpretation is limited to OCR-derived symbol and timeframe labels.
+- Advanced market-structure analysis, signals, backtesting, and automated trading are not implemented. Automated order execution is prohibited by design.
+- Unit and integration tests verify software behavior; a successful live run on the target Windows machine is still required to validate the installed MT5 terminal, window title, Tesseract languages, display geometry, and screenshot quality.

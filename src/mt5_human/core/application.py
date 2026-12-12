@@ -1,39 +1,71 @@
-"""Application lifecycle.
+"""Coordinate the application's configuration, lifecycle, and observation workflow.
 
-Responsibility: Load config, setup logging, run application.
+Responsibility: Orchestrate the visual observation pipeline and publish application state.
 Version: v1.00
 Python: 3.13.17+
 """
 
 import logging
 from pathlib import Path
+from typing import Any
 
-import yaml
+from mt5_human.core.configuration import Configuration
+from mt5_human.core.event_bus import EventBus
+from mt5_human.core.lifecycle import Lifecycle
+from mt5_human.core.observation_pipeline import ObservationPipeline
+from mt5_human.core.state_manager import AppState, StateManager
+from mt5_human.interface.dashboard import Dashboard
+from mt5_human.intelligence.reasoning.analysis_report import AnalysisReport
 
 logger = logging.getLogger(__name__)
 
 
 class Application:
-    """Manage the application lifecycle."""
+    """Run one evidence-backed visual observation workflow at a time."""
 
-    def __init__(self, config_path: str = "config/application.yaml") -> None:
-        self.config = self._load_config(config_path)
+    def __init__(
+        self,
+        config_path: str = "config/application.yaml",
+        pipeline: ObservationPipeline | None = None,
+        dashboard: Dashboard | None = None,
+        state_manager: StateManager | None = None,
+        event_bus: EventBus | None = None,
+        lifecycle: Lifecycle | None = None,
+    ) -> None:
+        """Load validated settings and initialize the application collaborators."""
+        self.config: dict[str, Any] = Configuration(config_path).load()
+        self.pipeline = pipeline or ObservationPipeline()
+        self.dashboard = dashboard or Dashboard()
+        self.state_manager = state_manager or StateManager()
+        self.event_bus = event_bus or EventBus()
+        self.lifecycle = lifecycle or Lifecycle()
+        self.state_manager.subscribe(self._publish_state_change)
 
-    def _load_config(self, path: str) -> dict:
-        """Load application settings from a YAML file."""
-        config_path = Path(path)
+    def _publish_state_change(self, state: AppState) -> None:
+        """Forward state transitions to subscribers on the application event bus."""
+        self.event_bus.publish("application.state_changed", state)
 
-        if not config_path.is_file():
-            raise FileNotFoundError(config_path)
+    def run(self, image_path: Path) -> AnalysisReport:
+        """Process a captured MT5 image and persist its visual evidence and report."""
+        path = Path(image_path)
+        self.lifecycle.start()
+        self.state_manager.set_state(AppState.RUNNING)
+        self.event_bus.publish("application.started", {"image_path": str(path)})
 
-        with config_path.open("r", encoding="utf-8") as config_file:
-            return yaml.safe_load(config_file) or {}
-
-    def _setup_logging(self) -> None:
-        """Configure application logging."""
-        logging.basicConfig(level=logging.INFO)
-
-    def run(self) -> None:
-        """Start the application lifecycle."""
-        self._setup_logging()
-        logger.info("Application started")
+        try:
+            report = self.pipeline.process(path)
+            self.state_manager.set_state(AppState.STOPPED)
+            self.lifecycle.stop()
+            self.event_bus.publish("analysis.completed", report)
+            self.dashboard.show_status()
+            logger.info("Visual analysis completed: %s", report.conclusion)
+            return report
+        except Exception as error:
+            self.state_manager.set_state(AppState.ERROR)
+            self.lifecycle.stop()
+            self.event_bus.publish(
+                "application.failed",
+                {"image_path": str(path), "error": str(error)},
+            )
+            logger.exception("Application observation workflow failed")
+            raise

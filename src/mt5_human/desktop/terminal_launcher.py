@@ -107,9 +107,9 @@ class TerminalLauncher:
                 return True
         return False
 
-    def is_running(self) -> bool:
-        """Return whether the configured Windows MT5 executable is running."""
-        return self._running_status() is True
+    def is_running(self) -> bool | None:
+        """Return process status, preserving None when identity cannot be verified."""
+        return self._running_status()
 
     def launch(self) -> bool:
         """Start MT5 only when inspection proves the configured executable is absent."""

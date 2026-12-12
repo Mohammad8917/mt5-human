@@ -40,12 +40,28 @@ def _font_path() -> Path:
     pytest.skip("No suitable TrueType font is installed")
 
 
-def _make_text_image(path: Path, text: str, *, size: int = 100) -> Path:
+def _make_text_image(
+    path: Path,
+    text: str,
+    *,
+    size: int = 100,
+    rtl: bool = False,
+) -> Path:
     """Create a high-contrast image fixture using a system TrueType font."""
     image = Image.new("RGB", (1000, 240), "white")
     draw = ImageDraw.Draw(image)
     font = ImageFont.truetype(str(_font_path()), size=size)
-    draw.text((30, 45), text, fill="black", font=font)
+    if rtl:
+        draw.text(
+            (30, 45),
+            text,
+            fill="black",
+            font=font,
+            direction="rtl",
+            language="fa",
+        )
+    else:
+        draw.text((30, 45), text, fill="black", font=font)
     image.save(path)
     return path
 
@@ -140,7 +156,12 @@ def test_observation_data_structure(tmp_path: Path) -> None:
 def test_ocr_persian_language(tmp_path: Path) -> None:
     """Persian OCR uses the real Tesseract fas language model."""
     _require_tesseract("fas")
-    image_path = _make_text_image(tmp_path / "persian.png", "سلام دنیا", size=110)
+    image_path = _make_text_image(
+        tmp_path / "persian.png",
+        "سلام دنیا",
+        size=110,
+        rtl=True,
+    )
 
     result = TextRecognition().extract_text(
         image_path,

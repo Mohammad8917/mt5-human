@@ -5,9 +5,9 @@ Version: v1.00
 Python: 3.13.17+
 """
 
-import math
-from dataclasses import asdict, dataclass, field
 from collections.abc import Mapping
+from dataclasses import asdict, dataclass, field
+import math
 from datetime import UTC, datetime
 
 from mt5_human.desktop.window_manager import WindowInfo
@@ -35,10 +35,15 @@ class DesktopState:
                 raise TypeError(f"{name} must be an integer")
             if value <= 0:
                 raise ValueError(f"{name} must be positive")
-        for name, value in (("screen_left", self.screen_left), ("screen_top", self.screen_top)):
+        for name, value in (
+            ("screen_left", self.screen_left),
+            ("screen_top", self.screen_top),
+        ):
             if isinstance(value, bool) or not isinstance(value, int):
                 raise TypeError(f"{name} must be an integer")
-        if isinstance(self.dpi_scale, bool) or not isinstance(self.dpi_scale, (int, float)):
+        if isinstance(self.dpi_scale, bool) or not isinstance(
+            self.dpi_scale, (int, float)
+        ):
             raise TypeError("dpi_scale must be a positive finite number")
         if not math.isfinite(self.dpi_scale) or self.dpi_scale <= 0:
             raise ValueError("dpi_scale must be a positive finite number")
@@ -71,8 +76,10 @@ class DesktopState:
             and window_info.height > 0
             and window_info.left >= self.screen_left
             and window_info.top >= self.screen_top
-            and window_info.left + window_info.width <= self.screen_left + self.screen_width
-            and window_info.top + window_info.height <= self.screen_top + self.screen_height
+            and window_info.left + window_info.width
+            <= self.screen_left + self.screen_width
+            and window_info.top + window_info.height
+            <= self.screen_top + self.screen_height
         )
 
     def to_dict(self) -> dict[str, object]:

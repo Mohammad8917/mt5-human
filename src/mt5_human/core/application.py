@@ -1,6 +1,6 @@
 """Coordinate the application's configuration, lifecycle, and observation workflow.
 
-Responsibility: Orchestrate the visual observation pipeline and publish application state.
+Responsibility: Orchestrate visual observation, safety authorization, and read-only reporting.
 Version: v1.00
 Python: 3.13.17+
 """
@@ -11,11 +11,15 @@ from typing import Any
 
 from mt5_human.core.configuration import Configuration
 from mt5_human.core.event_bus import EventBus
-from mt5_human.core.lifecycle import Lifecycle
+from mt5_human.core.lifecycle import Lifecycle, LifecycleState
 from mt5_human.core.observation_pipeline import ObservationPipeline
 from mt5_human.core.state_manager import AppState, StateManager
+from mt5_human.desktop.window_manager import WindowInfo
 from mt5_human.intelligence.reasoning.analysis_report import AnalysisReport
+from mt5_human.interaction.permissions.interaction_guard import InteractionGuard
+from mt5_human.interface.analysis_panel import AnalysisPanel
 from mt5_human.interface.dashboard import Dashboard
+from mt5_human.interface.terminal_panel import TerminalPanel
 
 logger = logging.getLogger(__name__)
 
@@ -31,8 +35,11 @@ class Application:
         state_manager: StateManager | None = None,
         event_bus: EventBus | None = None,
         lifecycle: Lifecycle | None = None,
+        interaction_guard: InteractionGuard | None = None,
+        analysis_panel: AnalysisPanel | None = None,
+        terminal_panel: TerminalPanel | None = None,
     ) -> None:
-        """Load validated settings and initialize the application collaborators."""
+        """Load settings and initialize the application collaborators."""
         self.config: dict[str, Any] = Configuration(config_path).load()
         ocr_settings = self.config.get("ocr", {})
         if not isinstance(ocr_settings, dict):
@@ -40,33 +47,61 @@ class Application:
 
         language = ocr_settings.get("languages", "fas+eng")
         threshold = ocr_settings.get("confidence_threshold", 0.5)
-        self.pipeline = pipeline or ObservationPipeline(
+        if state_manager is not None:
+            self.state_manager = state_manager
+        elif lifecycle is not None:
+            self.state_manager = lifecycle.state_manager
+        else:
+            self.state_manager = StateManager()
+
+        if lifecycle is not None and lifecycle.state_manager is not self.state_manager:
+            raise ValueError("lifecycle and state_manager must share one state source")
+
+        self.pipeline = pipeline if pipeline is not None else ObservationPipeline(
             ocr_language=language,
             confidence_threshold=threshold,
         )
-        self.dashboard = dashboard or Dashboard()
-        self.state_manager = state_manager or StateManager()
-        self.event_bus = event_bus or EventBus()
-        self.lifecycle = lifecycle or Lifecycle()
+        self.dashboard = dashboard if dashboard is not None else Dashboard()
+        self.event_bus = event_bus if event_bus is not None else EventBus()
+        self.lifecycle = lifecycle if lifecycle is not None else Lifecycle(self.state_manager)
+        self.interaction_guard = (
+            interaction_guard if interaction_guard is not None else InteractionGuard()
+        )
+        self.analysis_panel = analysis_panel if analysis_panel is not None else AnalysisPanel()
+        self.terminal_panel = terminal_panel if terminal_panel is not None else TerminalPanel()
         self.state_manager.subscribe(self._publish_state_change)
 
     def _publish_state_change(self, state: AppState) -> None:
         """Forward state transitions to subscribers on the application event bus."""
         self.event_bus.publish("application.state_changed", state)
 
-    def run(self, image_path: Path) -> AnalysisReport:
-        """Process a captured MT5 image and persist its visual evidence and report."""
+    def authorize_interaction(self, action: str) -> None:
+        """Fail closed unless a requested UI action is explicitly permitted."""
+        self.interaction_guard.require_allowed(action)
+
+    def run(
+        self,
+        image_path: Path,
+        window_info: WindowInfo | None = None,
+    ) -> AnalysisReport:
+        """Analyze a captured MT5 image and render read-only operational reports."""
+        if self.lifecycle.get_state() is LifecycleState.RUNNING:
+            raise RuntimeError("An application observation run is already active")
+
         logging.basicConfig(level=logging.INFO)
         path = Path(image_path)
         self.lifecycle.start()
-        self.state_manager.set_state(AppState.RUNNING)
         self.event_bus.publish("application.started", {"image_path": str(path)})
 
         try:
             report = self.pipeline.process(path)
-            self.state_manager.set_state(AppState.STOPPED)
             self.lifecycle.stop()
             self.event_bus.publish("analysis.completed", report)
+            if window_info is not None:
+                self.terminal_panel.show_window_info(window_info)
+            self.terminal_panel.show_recent_observations()
+            self.analysis_panel.show_report(report)
+            self.analysis_panel.show_recent_reports()
             self.dashboard.show_status()
             logger.info("Visual analysis completed: %s", report.conclusion)
             return report

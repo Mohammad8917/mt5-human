@@ -9,7 +9,7 @@ import logging
 from pathlib import Path
 
 import pytesseract  # type: ignore[import-untyped]
-from PIL import Image
+from PIL import Image, ImageChops
 from pytesseract import Output
 from pytesseract.pytesseract import (  # type: ignore[import-untyped]
     TesseractError,
@@ -64,7 +64,8 @@ class TextRecognition:
             # A uniform image contains no visual information to recognize.
             # Check this before OCR so aggressive segmentation modes cannot
             # turn blank backgrounds into hallucinated low-confidence tokens.
-            if all(low == high for low, high in image.getextrema()):
+            background = Image.new("RGB", image.size, image.getpixel((0, 0)))
+            if ImageChops.difference(image, background).getbbox() is None:
                 return Observation(
                     source=source,
                     confidence=0.0,

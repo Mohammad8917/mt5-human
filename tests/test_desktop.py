@@ -623,3 +623,34 @@ def test_activate_returns_false_when_matching_window_is_missing(
 
     assert result is False
     assert "MT5 window not found for activation" in caplog.text
+
+@pytest.mark.parametrize("value", [True, "1920"])
+def test_desktop_state_rejects_non_integer_screen_width(value: object) -> None:
+    with pytest.raises(TypeError, match="screen_width must be an integer"):
+        DesktopState(screen_width=value, screen_height=1080)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("value", [False, 1.5])
+def test_desktop_state_rejects_non_integer_screen_offsets(value: object) -> None:
+    with pytest.raises(TypeError, match="screen_left must be an integer"):
+        DesktopState(
+            screen_width=1920,
+            screen_height=1080,
+            screen_left=value,  # type: ignore[arg-type]
+        )
+
+
+@pytest.mark.parametrize("value", [True, "1.5"])
+def test_desktop_state_rejects_non_numeric_dpi_scale(value: object) -> None:
+    with pytest.raises(TypeError, match="dpi_scale must be a positive finite number"):
+        DesktopState(
+            screen_width=1920,
+            screen_height=1080,
+            dpi_scale=value,  # type: ignore[arg-type]
+        )
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), 0.0, -1.0])
+def test_desktop_state_rejects_non_positive_or_non_finite_dpi(value: float) -> None:
+    with pytest.raises(ValueError, match="dpi_scale must be a positive finite number"):
+        DesktopState(screen_width=1920, screen_height=1080, dpi_scale=value)

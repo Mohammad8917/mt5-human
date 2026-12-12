@@ -187,7 +187,7 @@ def test_running_status_handles_process_inspection_os_error(
     assert TerminalLauncher()._running_status() is None
 
 
-def test_running_status_accepts_single_string_json_path(
+def test_running_status_accepts_single_process_json_object(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:

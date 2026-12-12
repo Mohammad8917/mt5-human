@@ -5,9 +5,11 @@ Version: v1.00
 Python: 3.13.17+
 """
 
-from datetime import UTC, datetime\nfrom pathlib import Path
+from datetime import UTC, datetime
+from pathlib import Path
 
-from mt5_human.contracts.evidence import VisualEvidence\nfrom mt5_human.contracts.observations import Observation
+from mt5_human.contracts.evidence import VisualEvidence
+from mt5_human.contracts.observations import Observation
 from mt5_human.desktop.window_manager import WindowInfo
 from mt5_human.intelligence.reasoning.analysis_report import AnalysisReport
 from mt5_human.interface import AnalysisPanel, Dashboard, TerminalPanel

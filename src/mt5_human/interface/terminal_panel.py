@@ -51,7 +51,12 @@ class TerminalPanel:
         print(f"  screen_height={state.screen_height}")
         print(f"  dpi_scale={state.dpi_scale}")
 
-    def show_recent_observations(self, limit: int = 5) -> None:
+    def show_recent_observations(
+        self,
+        limit: int = 5,
+        *,
+        empty_message: str = "No stored observations.",
+    ) -> None:
         """Print up to limit most recent observations, newest first."""
         if limit < 0:
             raise ValueError("limit must be greater than or equal to zero")
@@ -64,7 +69,7 @@ class TerminalPanel:
         )
 
         if not recent_observations:
-            print("No stored observations.")
+            print(empty_message)
             return
 
         print(f"Recent observations ({len(recent_observations)}):")

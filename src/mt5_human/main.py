@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from mt5_human.core.application import Application
+from mt5_human.desktop.desktop_state import DesktopState
 from mt5_human.desktop.screen_capture import ScreenCapture
 from mt5_human.desktop.terminal_launcher import TerminalLauncher
 from mt5_human.desktop.window_focus import WindowFocus
@@ -28,7 +29,7 @@ WINDOW_POLL_INTERVAL_SECONDS = 0.5
 def _capture_live_terminal(
     window_title: str,
     screenshot_directory: Path,
-) -> tuple[Path, WindowInfo]:
+) -> tuple[Path, WindowInfo, DesktopState]:
     """Wait for MT5, maximize it, and return its screenshot and physical geometry."""
     manager = WindowManager()
     focus = WindowFocus()
@@ -56,13 +57,16 @@ def _capture_live_terminal(
     if window is None:
         raise SystemExit("MT5 window disappeared before screenshot capture")
 
-    image_path = ScreenCapture(screenshot_directory).capture_window(window)
+    capture = ScreenCapture(screenshot_directory)
+    image_path = capture.capture_window(window)
     if image_path is None:
         raise SystemExit("Unable to capture the MT5 window")
+    if capture.desktop_state is None:
+        raise SystemExit("Desktop geometry could not be validated")
 
     logger.info("Live MT5 screenshot saved: %s", image_path)
     print(f"MT5_SCREENSHOT={image_path}")
-    return image_path, window
+    return image_path, window, capture.desktop_state
 
 
 def _required_setting(settings: dict[str, Any], key: str, default: str) -> str:
@@ -103,11 +107,15 @@ def main() -> None:
     if not TerminalLauncher(terminal_path).launch():
         raise SystemExit("Unable to start or verify the MetaTrader 5 terminal")
 
-    image_path, window_info = _capture_live_terminal(
+    image_path, window_info, desktop_state = _capture_live_terminal(
         window_title,
         screenshot_directory,
     )
-    report = application.run(image_path, window_info=window_info)
+    report = application.run(
+        image_path,
+        window_info=window_info,
+        desktop_state=desktop_state,
+    )
     print(f"MT5_ANALYSIS={report.conclusion}")
 
 

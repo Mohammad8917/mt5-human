@@ -20,7 +20,9 @@ class WindowFocus:
     @staticmethod
     def _matches(window: Any, info: WindowInfo) -> bool:
         """Return whether the window title identifies the supplied MT5 window."""
-        # Window geometry can change after WindowInfo was captured.
+        # Native identity is stable while geometry changes after maximizing.
+        if info.window_handle is not None:
+            return getattr(window, "_hWnd", None) == info.window_handle
         return window.title == info.title
 
     def is_active(self, window: WindowInfo) -> bool:

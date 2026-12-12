@@ -102,6 +102,29 @@ def test_ocr_empty_image(tmp_path: Path) -> None:
     assert result.data["raw_count"] == 0
 
 
+def test_uniform_image_skips_tesseract(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Uniform images are rejected before OCR can hallucinate tokens."""
+    image_path = tmp_path / "uniform.png"
+    Image.new("RGB", (800, 300), "white").save(image_path)
+
+    def unexpected_ocr(*args: object, **kwargs: object) -> dict[str, list[str]]:
+        del args, kwargs
+        raise AssertionError("Tesseract must not run on a uniform image")
+
+    monkeypatch.setattr(
+        "mt5_human.vision.text_recognition.pytesseract.image_to_data",
+        unexpected_ocr,
+    )
+
+    result = TextRecognition().extract_text(image_path, lang="eng")
+
+    assert result.confidence == 0.0
+    assert result.data == {"texts": [], "raw_count": 0}
+
+
 def test_confidence_threshold_filters(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

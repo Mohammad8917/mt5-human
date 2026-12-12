@@ -6,7 +6,7 @@ Python: 3.13.17+
 """
 
 import sqlite3
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from mt5_human.contracts.observations import Observation
 from mt5_human.storage import database
@@ -60,7 +60,7 @@ def test_save_observation(tmp_path, monkeypatch) -> None:
 def test_get_by_id(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "observations.db")
     repository = ObservationRepository()
-    timestamp = datetime(2026, 12, 12, 10, 30, tzinfo=timezone.utc)
+    timestamp = datetime(2026, 12, 12, 10, 30, tzinfo=UTC)
     observation = Observation(
         source="chart_reader",
         timestamp=timestamp,

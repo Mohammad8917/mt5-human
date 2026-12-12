@@ -36,6 +36,7 @@ class TerminalPanel:
         print(f"  top={window.top}")
         print(f"  width={window.width}")
         print(f"  height={window.height}")
+        print(f"  dpi_scale={window.dpi_scale}")
 
     def show_recent_observations(self, limit: int = 5) -> None:
         """Print up to limit most recent observations, newest first."""

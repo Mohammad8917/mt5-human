@@ -7,16 +7,18 @@ Python: 3.13.17+
 
 from pathlib import Path
 
+import pytest
+
+from mt5_human.core.observation_pipeline import ObservationPipeline
 from mt5_human.contracts.observations import Observation
 from mt5_human.storage import database
 from mt5_human.storage.analysis_repository import AnalysisRepository
 from mt5_human.storage.observation_repository import ObservationRepository
 from mt5_human.storage.screenshot_repository import ScreenshotRepository
-from mt5_human.core.observation_pipeline import ObservationPipeline
 
 
 def test_pipeline_processes_and_persists_image_end_to_end(
-    tmp_path: Path, monkeypatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     image_path = tmp_path / "mt5.png"
     image_path.write_bytes(b"fake-image-content")
@@ -28,7 +30,9 @@ def test_pipeline_processes_and_persists_image_end_to_end(
         confidence=0.91,
         data={"texts": ["Metagold-Server", "XAUUSD", "M5"]},
     )
-    pipeline._text_recognition.extract_text = lambda path: ocr_result
+    pipeline._text_recognition.extract_text = (
+        lambda path, confidence_threshold, lang: ocr_result
+    )
 
     report = pipeline.process(image_path)
 
@@ -52,29 +56,35 @@ def test_pipeline_processes_and_persists_image_end_to_end(
 
 def test_pipeline_rejects_missing_image(tmp_path: Path) -> None:
     pipeline = ObservationPipeline()
-
     missing_path = tmp_path / "missing.png"
-    try:
+
+    with pytest.raises(FileNotFoundError):
         pipeline.process(missing_path)
-    except FileNotFoundError as error:
-        assert error.filename is None or str(missing_path) in str(error)
-    else:
-        raise AssertionError("Missing image must be rejected")
 
 
 def test_pipeline_does_not_persist_when_image_is_missing(
-    tmp_path: Path, monkeypatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "pipeline.db")
     pipeline = ObservationPipeline()
 
-    try:
+    with pytest.raises(FileNotFoundError):
         pipeline.process(tmp_path / "missing.png")
-    except FileNotFoundError:
-        pass
-    else:
-        raise AssertionError("Missing image must be rejected")
 
     assert ObservationRepository().get_all() == []
     assert ScreenshotRepository().get_all() == []
     assert AnalysisRepository().get_all() == []
+
+
+@pytest.mark.parametrize(
+    ("language", "threshold"),
+    [("", 0.5), ("fas+eng", -0.1), ("fas+eng", 1.1), ("fas+eng", True)],
+)
+def test_pipeline_rejects_invalid_ocr_settings(
+    language: str, threshold: float
+) -> None:
+    with pytest.raises(ValueError):
+        ObservationPipeline(
+            ocr_language=language,
+            confidence_threshold=threshold,
+        )

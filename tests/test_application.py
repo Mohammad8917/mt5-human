@@ -1,0 +1,98 @@
+"""Tests for the coordinated application observation workflow.
+
+Responsibility: Verify lifecycle, event, pipeline, and dashboard integration.
+Version: v1.00
+Python: 3.13.17+
+"""
+
+from pathlib import Path
+
+import pytest
+
+from mt5_human.core.application import Application
+from mt5_human.core.state_manager import AppState
+from mt5_human.contracts.observations import Observation
+from mt5_human.intelligence.reasoning.analysis_report import AnalysisReport
+
+
+def write_config(tmp_path: Path) -> Path:
+    config_path = tmp_path / "application.yaml"
+    config_path.write_text(
+        "app:\n  name: mt5-human\n  version: '1.00'\n",
+        encoding="utf-8",
+    )
+    return config_path
+
+
+def make_report() -> AnalysisReport:
+    return AnalysisReport(
+        observations=(Observation(source="ocr:test"),),
+        conclusion="Human review required.",
+    )
+
+
+def test_application_runs_pipeline_and_publishes_completion(
+    tmp_path: Path,
+) -> None:
+    calls: list[Path] = []
+    report = make_report()
+
+    class FakePipeline:
+        def process(self, image_path: Path) -> AnalysisReport:
+            calls.append(image_path)
+            return report
+
+    class FakeDashboard:
+        def show_status(self) -> None:
+            calls.append(Path("dashboard-shown"))
+
+    app = Application(
+        config_path=str(write_config(tmp_path)),
+        pipeline=FakePipeline(),  # type: ignore[arg-type]
+        dashboard=FakeDashboard(),  # type: ignore[arg-type]
+    )
+    completed: list[AnalysisReport] = []
+    states: list[AppState] = []
+    app.event_bus.subscribe("analysis.completed", completed.append)
+    app.event_bus.subscribe("application.state_changed", states.append)
+
+    image_path = tmp_path / "capture.png"
+    result = app.run(image_path)
+
+    assert result is report
+    assert calls == [image_path, Path("dashboard-shown")]
+    assert completed == [report]
+    assert states == [AppState.RUNNING, AppState.STOPPED]
+    assert app.state_manager.get_state() is AppState.STOPPED
+    assert app.lifecycle.get_state().value == "STOPPED"
+
+
+def test_application_marks_error_and_stops_lifecycle_on_failure(
+    tmp_path: Path,
+) -> None:
+    class FailingPipeline:
+        def process(self, image_path: Path) -> AnalysisReport:
+            raise RuntimeError("OCR pipeline failed")
+
+    app = Application(
+        config_path=str(write_config(tmp_path)),
+        pipeline=FailingPipeline(),  # type: ignore[arg-type]
+    )
+    failures: list[dict[str, str]] = []
+    app.event_bus.subscribe("application.failed", failures.append)
+
+    with pytest.raises(RuntimeError, match="OCR pipeline failed"):
+        app.run(tmp_path / "capture.png")
+
+    assert app.state_manager.get_state() is AppState.ERROR
+    assert app.lifecycle.get_state().value == "STOPPED"
+    assert len(failures) == 1
+    assert failures[0]["error"] == "OCR pipeline failed"
+
+
+def test_application_rejects_invalid_configuration(tmp_path: Path) -> None:
+    config_path = tmp_path / "invalid.yaml"
+    config_path.write_text("application: {}\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="app"):
+        Application(config_path=str(config_path))

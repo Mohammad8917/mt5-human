@@ -5,9 +5,9 @@ Version: v1.00
 Python: 3.13.17+
 """
 
+import logging
 from collections.abc import Callable
 from enum import Enum
-import logging
 
 
 logger = logging.getLogger(__name__)

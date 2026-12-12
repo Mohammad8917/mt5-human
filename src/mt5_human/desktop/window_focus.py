@@ -5,8 +5,8 @@ Version: v1.00
 Python: 3.13.17+
 """
 
-import logging
 from importlib import import_module
+import logging
 from typing import Any
 
 from mt5_human.desktop.window_manager import WindowInfo

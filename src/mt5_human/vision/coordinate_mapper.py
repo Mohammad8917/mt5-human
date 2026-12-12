@@ -30,6 +30,13 @@ class CoordinateMapper:
             raise ValueError("window dimensions must be positive")
         return width, height
 
+    @staticmethod
+    def _coordinate(value: int, name: str) -> int:
+        """Validate an integer pixel coordinate without accepting booleans."""
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise TypeError(f"{name} must be an integer")
+        return value
+
     def screen_to_image(
         self,
         screen_x: int,
@@ -39,11 +46,17 @@ class CoordinateMapper:
     ) -> tuple[int, int]:
         """Map physical screen coordinates to screenshot pixel coordinates."""
         image_width, image_height = self._image_size(window_info, image_size)
+        screen_x = self._coordinate(screen_x, "screen_x")
+        screen_y = self._coordinate(screen_y, "screen_y")
         relative_x = screen_x - window_info.left
         relative_y = screen_y - window_info.top
+        if not (0 <= relative_x < window_info.width):
+            raise ValueError("screen_x is outside the window bounds")
+        if not (0 <= relative_y < window_info.height):
+            raise ValueError("screen_y is outside the window bounds")
         return (
-            round(relative_x * image_width / window_info.width),
-            round(relative_y * image_height / window_info.height),
+            min(image_width - 1, round(relative_x * image_width / window_info.width)),
+            min(image_height - 1, round(relative_y * image_height / window_info.height)),
         )
 
     def image_to_screen(
@@ -55,6 +68,12 @@ class CoordinateMapper:
     ) -> tuple[int, int]:
         """Map screenshot pixel coordinates to physical screen coordinates."""
         image_width, image_height = self._image_size(window_info, image_size)
+        image_x = self._coordinate(image_x, "image_x")
+        image_y = self._coordinate(image_y, "image_y")
+        if not (0 <= image_x < image_width):
+            raise ValueError("image_x is outside the image bounds")
+        if not (0 <= image_y < image_height):
+            raise ValueError("image_y is outside the image bounds")
         return (
             window_info.left + round(image_x * window_info.width / image_width),
             window_info.top + round(image_y * window_info.height / image_height),

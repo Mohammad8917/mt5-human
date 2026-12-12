@@ -8,10 +8,9 @@ safety:
   automated_order_execution: false
 
 desktop:
+  terminal_executable: "C:\\Program Files\\MetaTrader 5\\terminal64.exe"
+  window_title: "Metagold-Server"
   screenshot_directory: data/screenshots
-
-storage:
-  database_path: data/database/mt5.db
 
 ocr:
   languages: fas+eng

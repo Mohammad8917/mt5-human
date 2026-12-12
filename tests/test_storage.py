@@ -8,6 +8,7 @@ Python: 3.13.17+
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
+from unittest.mock import MagicMock
 
 from mt5_human.contracts.evidence import VisualEvidence
 from mt5_human.contracts.observations import Observation
@@ -271,3 +272,49 @@ def test_analysis_report_round_trip_without_evidence(
 
     assert restored == report
     assert restored is not None
+
+
+
+def test_observation_repository_rejects_missing_insert_id(monkeypatch) -> None:
+    connection = MagicMock()
+    connection.__enter__.return_value = connection
+    connection.execute.return_value.lastrowid = None
+    monkeypatch.setattr(database, "get_connection", lambda: connection)
+
+    repository = ObservationRepository()
+    observation = Observation(source="ocr", data={"symbol": "EURUSD"})
+
+    import pytest
+
+    with pytest.raises(RuntimeError, match="observation ID"):
+        repository.save(observation)
+
+
+def test_screenshot_repository_rejects_missing_insert_id(monkeypatch) -> None:
+    connection = MagicMock()
+    connection.__enter__.return_value = connection
+    connection.execute.return_value.lastrowid = None
+    monkeypatch.setattr(database, "get_connection", lambda: connection)
+
+    repository = ScreenshotRepository()
+    evidence = VisualEvidence(image_path=Path("chart.png"))
+
+    import pytest
+
+    with pytest.raises(RuntimeError, match="screenshot evidence ID"):
+        repository.save(evidence)
+
+
+def test_analysis_repository_rejects_missing_insert_id(monkeypatch) -> None:
+    connection = MagicMock()
+    connection.__enter__.return_value = connection
+    connection.execute.return_value.lastrowid = None
+    monkeypatch.setattr(database, "get_connection", lambda: connection)
+
+    repository = AnalysisRepository()
+    report = AnalysisReport(observations=(), conclusion="No data")
+
+    import pytest
+
+    with pytest.raises(RuntimeError, match="analysis report ID"):
+        repository.save(report)

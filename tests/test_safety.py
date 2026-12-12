@@ -65,6 +65,16 @@ def test_allow_list_and_deny_list_are_immutable() -> None:
     assert isinstance(policy.forbidden, frozenset)
 
 
+def test_action_policy_rejects_mutable_sets() -> None:
+    with pytest.raises(TypeError, match="allowed actions must be a frozenset"):
+        AllowedActions(allowed={"scroll"})  # type: ignore[arg-type]
+
+
+def test_action_policy_rejects_non_normalized_names() -> None:
+    with pytest.raises(ValueError, match="normalized strings"):
+        AllowedActions(allowed=frozenset({" Scroll "}))
+
+
 def test_deny_list_wins_if_policy_sets_overlap() -> None:
     policy = AllowedActions(
         allowed=frozenset({"buy", "scroll"}),

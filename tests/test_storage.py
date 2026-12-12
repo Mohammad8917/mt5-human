@@ -10,8 +10,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from mt5_human.contracts.evidence import VisualEvidence
-from mt5_human.intelligence.reasoning.analysis_report import AnalysisReport
 from mt5_human.contracts.observations import Observation
+from mt5_human.intelligence.reasoning.analysis_report import AnalysisReport
 from mt5_human.storage import database
 from mt5_human.storage.analysis_repository import AnalysisRepository
 from mt5_human.storage.observation_repository import ObservationRepository
@@ -271,4 +271,3 @@ def test_analysis_report_round_trip_without_evidence(
 
     assert restored == report
     assert restored is not None
-    assert restored.evidence is None

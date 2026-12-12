@@ -91,3 +91,28 @@ def test_event_bus_has_no_io(monkeypatch) -> None:
     bus.unsubscribe("test.event", received.append)
 
     assert received == ["payload"]
+
+def test_unsubscribe_unregistered_handler_preserves_subscribers() -> None:
+    bus = EventBus()
+    received: list[Any] = []
+
+    bus.subscribe("price.updated", received.append)
+    bus.unsubscribe("price.updated", lambda payload: None)
+    bus.publish("price.updated", 7)
+
+    assert received == [7]
+
+
+def test_unsubscribe_one_of_multiple_handlers_keeps_remaining_handler() -> None:
+    bus = EventBus()
+    received: list[Any] = []
+    first_handler = received.append
+    second_handler = lambda payload: received.append(payload * 2)
+
+    bus.subscribe("price.updated", first_handler)
+    bus.subscribe("price.updated", second_handler)
+    bus.unsubscribe("price.updated", first_handler)
+    bus.publish("price.updated", 7)
+
+    assert received == [14]
+

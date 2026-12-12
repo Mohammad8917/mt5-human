@@ -19,11 +19,11 @@ class DesktopState:
 
     screen_width: int
     screen_height: int
-    screen_left: int = 0
-    screen_top: int = 0
     dpi_scale: float = 1.0
     window_info: WindowInfo | None = None
     timestamp: datetime = field(default_factory=lambda: datetime.now(UTC))
+    screen_left: int = 0
+    screen_top: int = 0
 
     def __post_init__(self) -> None:
         """Reject invalid display dimensions and non-finite DPI scale values."""

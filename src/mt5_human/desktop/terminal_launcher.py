@@ -25,12 +25,17 @@ class TerminalLauncher:
         self._executable_path = Path(executable_path)
 
     def _running_status(self) -> bool | None:
-        """Match running terminal processes by their full executable path."""
+        """Return True/False when known, or None when process identity is uncertain."""
         command = (
-            "$processes = Get-CimInstance Win32_Process "
-            "-Filter \"Name = 'terminal64.exe'\" | "
-            "Select-Object -ExpandProperty ExecutablePath; "
-            "ConvertTo-Json -InputObject @($processes) -Compress"
+            "$ErrorActionPreference = 'Stop'; "
+            "try { "
+            "$processes = @(Get-CimInstance -ClassName Win32_Process "
+            "-Filter \"Name = 'terminal64.exe'\" -ErrorAction Stop | "
+            "Select-Object ProcessId, ExecutablePath); "
+            "ConvertTo-Json -InputObject $processes -Compress -Depth 3 "
+            "} catch { "
+            "[Console]::Error.WriteLine($_.Exception.Message); exit 1 "
+            "}"
         )
         try:
             result = subprocess.run(
@@ -53,26 +58,48 @@ class TerminalLauncher:
             logger.error("MT5 process inspection failed: %s", result.stderr.strip())
             return None
 
+        raw_output = result.stdout.strip()
+        if not raw_output:
+            logger.error("MT5 process inspection returned empty output")
+            return None
+
         try:
-            paths = json.loads(result.stdout.strip() or "[]")
+            processes = json.loads(raw_output)
         except json.JSONDecodeError:
             logger.error("MT5 process inspection returned invalid JSON")
             return None
 
-        if paths is None:
-            paths = []
-        if isinstance(paths, str):
-            paths = [paths]
-        if not isinstance(paths, list):
+        if processes is None:
+            logger.error("MT5 process inspection returned null instead of a process list")
+            return None
+        if isinstance(processes, dict):
+            processes = [processes]
+        if not isinstance(processes, list):
             logger.error("MT5 process inspection returned an unexpected result")
             return None
 
         configured = os.path.normcase(
             str(self._executable_path.resolve(strict=False))
         )
-        for process_path in paths:
-            if not isinstance(process_path, str) or not process_path.strip():
-                continue
+        for process in processes:
+            if not isinstance(process, dict):
+                logger.error("MT5 process inspection returned a malformed process record")
+                return None
+
+            process_id = process.get("ProcessId")
+            process_path = process.get("ExecutablePath")
+            if (
+                isinstance(process_id, bool)
+                or not isinstance(process_id, int)
+                or process_id <= 0
+                or not isinstance(process_path, str)
+                or not process_path.strip()
+            ):
+                logger.error(
+                    "MT5 process identity is incomplete; refusing duplicate startup"
+                )
+                return None
+
             running_path = os.path.normcase(
                 str(Path(process_path).resolve(strict=False))
             )
@@ -85,7 +112,7 @@ class TerminalLauncher:
         return self._running_status() is True
 
     def launch(self) -> bool:
-        """Start MT5 if needed; return whether it is running or was started."""
+        """Start MT5 only when inspection proves the configured executable is absent."""
         running = self._running_status()
         if running is None:
             return False

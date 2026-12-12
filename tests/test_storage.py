@@ -7,10 +7,13 @@ Python: 3.13.17+
 
 import sqlite3
 from datetime import UTC, datetime
+from pathlib import Path
 
+from mt5_human.contracts.evidence import VisualEvidence
 from mt5_human.contracts.observations import Observation
 from mt5_human.storage import database
 from mt5_human.storage.observation_repository import ObservationRepository
+from mt5_human.storage.screenshot_repository import ScreenshotRepository
 
 
 def test_get_connection_creates_database_directory_and_file(
@@ -111,3 +114,70 @@ def test_data_json_serialization(tmp_path, monkeypatch) -> None:
 
     assert restored is not None
     assert restored.data == data
+
+
+
+def test_save_screenshot_evidence(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "screenshots.db")
+    repository = ScreenshotRepository()
+    evidence = VisualEvidence(image_path=Path("data/screenshots/chart.png"))
+
+    evidence_id = repository.save(evidence)
+
+    assert isinstance(evidence_id, int)
+    assert evidence_id > 0
+
+
+def test_get_screenshot_evidence_by_id(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "screenshots.db")
+    repository = ScreenshotRepository()
+    evidence = VisualEvidence(
+        image_path=Path("data/screenshots/chart.png"),
+        timestamp=datetime(2026, 12, 12, 10, 30, tzinfo=UTC),
+        region=(10, 20, 800, 600),
+        integrity_hash="sha256:example-digest",
+    )
+
+    evidence_id = repository.save(evidence)
+
+    assert repository.get_by_id(evidence_id) == evidence
+
+
+def test_get_nonexistent_screenshot_evidence(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "screenshots.db")
+    repository = ScreenshotRepository()
+
+    assert repository.get_by_id(99999) is None
+
+
+def test_get_all_screenshot_evidence_in_insertion_order(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "screenshots.db")
+    repository = ScreenshotRepository()
+    evidence_items = [
+        VisualEvidence(image_path=Path(f"data/screenshots/{index}.png"))
+        for index in range(3)
+    ]
+
+    for evidence in evidence_items:
+        repository.save(evidence)
+
+    assert repository.get_all() == evidence_items
+
+
+def test_screenshot_evidence_preserves_optional_metadata(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "screenshots.db")
+    repository = ScreenshotRepository()
+    evidence = VisualEvidence(image_path=Path("chart.png"))
+
+    evidence_id = repository.save(evidence)
+    restored = repository.get_by_id(evidence_id)
+
+    assert restored is not None
+    assert restored.image_path == evidence.image_path
+    assert restored.timestamp == evidence.timestamp
+    assert restored.region is None
+    assert restored.integrity_hash is None

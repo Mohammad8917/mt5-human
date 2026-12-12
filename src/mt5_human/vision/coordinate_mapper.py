@@ -28,6 +28,8 @@ class CoordinateMapper:
         window_info: WindowInfo,
         image_size: tuple[int, int] | None,
     ) -> tuple[int, int]:
+        if window_info.width <= 0 or window_info.height <= 0:
+            raise ValueError("window dimensions must be positive")
         width, height = image_size or (window_info.width, window_info.height)
         if (
             isinstance(width, bool)
@@ -38,8 +40,6 @@ class CoordinateMapper:
             raise TypeError("image dimensions must be integers")
         if width <= 0 or height <= 0:
             raise ValueError("image dimensions must be positive")
-        if window_info.width <= 0 or window_info.height <= 0:
-            raise ValueError("window dimensions must be positive")
         return width, height
 
     @staticmethod

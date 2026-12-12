@@ -52,13 +52,28 @@ def test_find_mt5_window_returns_window_info(monkeypatch: pytest.MonkeyPatch) ->
         top=20,
         width=1280,
         height=720,
+        _hWnd=321,
+    )
+    monkeypatch.setattr(WindowManager, "_window_process_id", staticmethod(lambda hwnd: 456))
+    monkeypatch.setattr(
+        WindowManager,
+        "_process_executable_path",
+        staticmethod(lambda process_id: Path(r"C:\\Program Files\\MetaTrader 5\\terminal64.exe")),
     )
     fake_pygetwindow = SimpleNamespace(getWindowsWithTitle=lambda title: [window])
     monkeypatch.setitem(sys.modules, "pygetwindow", fake_pygetwindow)
 
     result = WindowManager().find_mt5_window()
 
-    assert result == WindowInfo("Broker - MetaTrader 5", 10, 20, 1280, 720)
+    assert result == WindowInfo(
+        "Broker - MetaTrader 5",
+        10,
+        20,
+        1280,
+        720,
+        window_handle=321,
+        process_id=456,
+    )
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="native DPI APIs require Windows")
@@ -137,6 +152,12 @@ def test_find_mt5_window_uses_native_physical_geometry_and_dpi(
         raising=False,
     )
     window = SimpleNamespace(title="MetaTrader 5", _hWnd=321)
+    monkeypatch.setattr(WindowManager, "_window_process_id", staticmethod(lambda hwnd: 456))
+    monkeypatch.setattr(
+        WindowManager,
+        "_process_executable_path",
+        staticmethod(lambda process_id: Path(r"C:\\Program Files\\MetaTrader 5\\terminal64.exe")),
+    )
     monkeypatch.setitem(
         sys.modules,
         "pygetwindow",
@@ -146,9 +167,81 @@ def test_find_mt5_window_uses_native_physical_geometry_and_dpi(
     result = WindowManager().find_mt5_window()
 
     assert result == WindowInfo(
-        "MetaTrader 5", 40, 60, 1600, 900, dpi_scale=1.5, window_handle=321
+        "MetaTrader 5",
+        40,
+        60,
+        1600,
+        900,
+        dpi_scale=1.5,
+        window_handle=321,
+        process_id=456,
     )
 
+
+
+def test_find_mt5_window_ignores_title_match_from_different_executable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A matching title is insufficient when the owning executable differs."""
+    candidate = SimpleNamespace(title="Other Broker - MetaTrader 5", _hWnd=321)
+    monkeypatch.setattr(WindowManager, "_window_process_id", staticmethod(lambda hwnd: 456))
+    monkeypatch.setattr(
+        WindowManager,
+        "_process_executable_path",
+        staticmethod(lambda process_id: Path(r"C:\\Other\\terminal64.exe")),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "pygetwindow",
+        SimpleNamespace(getWindowsWithTitle=lambda title: [candidate]),
+    )
+
+    assert WindowManager().find_mt5_window() is None
+
+
+def test_find_mt5_window_rejects_multiple_windows_from_configured_executable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Multiple matching native windows are rejected instead of selecting index zero."""
+    windows = [
+        SimpleNamespace(title="MT5 account A", _hWnd=321),
+        SimpleNamespace(title="MT5 account B", _hWnd=322),
+    ]
+    monkeypatch.setattr(
+        WindowManager,
+        "_window_process_id",
+        staticmethod(lambda hwnd: hwnd + 1000),
+    )
+    monkeypatch.setattr(
+        WindowManager,
+        "_process_executable_path",
+        staticmethod(
+            lambda process_id: Path(r"C:\\Program Files\\MetaTrader 5\\terminal64.exe")
+        ),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "pygetwindow",
+        SimpleNamespace(getWindowsWithTitle=lambda title: windows),
+    )
+
+    with pytest.raises(RuntimeError, match="Multiple windows"):
+        WindowManager().find_mt5_window()
+
+
+def test_find_mt5_window_fails_closed_without_native_handle(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A title-only candidate cannot be accepted as the configured MT5 process."""
+    candidate = SimpleNamespace(title="MetaTrader 5", left=0, top=0, width=800, height=600)
+    monkeypatch.setitem(
+        sys.modules,
+        "pygetwindow",
+        SimpleNamespace(getWindowsWithTitle=lambda title: [candidate]),
+    )
+
+    with pytest.raises(RuntimeError, match="native window handle is unavailable"):
+        WindowManager().find_mt5_window()
 
 def test_find_mt5_window_passes_custom_title(
     monkeypatch: pytest.MonkeyPatch,
@@ -443,6 +536,7 @@ def test_to_dict_with_window_info() -> None:
         "height": 720,
         "dpi_scale": 1.0,
         "window_handle": None,
+        "process_id": None,
     }
 
 

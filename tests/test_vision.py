@@ -615,3 +615,38 @@ def test_ocr_skips_tokens_with_unparseable_confidence(
 
     assert result.data == {"texts": [], "raw_count": 1}
     assert result.confidence == 0.0
+
+@pytest.mark.parametrize(
+    "image_size",
+    [(True, 300), (400, "300")],
+)
+def test_coordinate_mapper_rejects_non_integer_image_dimensions(
+    image_size: tuple[object, object],
+) -> None:
+    window = WindowInfo("MetaTrader 5", 100, 200, 800, 600)
+
+    with pytest.raises(TypeError, match="image dimensions must be integers"):
+        CoordinateMapper().screen_to_image(
+            100, 200, window, image_size=image_size  # type: ignore[arg-type]
+        )
+
+
+def test_coordinate_mapper_rejects_non_positive_window_dimensions() -> None:
+    window = WindowInfo("MetaTrader 5", 100, 200, 0, 600)
+
+    with pytest.raises(ValueError, match="window dimensions must be positive"):
+        CoordinateMapper().screen_to_image(100, 200, window)
+
+
+def test_coordinate_mapper_rejects_boolean_image_coordinates() -> None:
+    window = WindowInfo("MetaTrader 5", 100, 200, 800, 600)
+
+    with pytest.raises(TypeError, match="image_x must be an integer"):
+        CoordinateMapper().image_to_screen(True, 0, window)
+
+
+def test_coordinate_mapper_rejects_image_x_outside_image() -> None:
+    window = WindowInfo("MetaTrader 5", 100, 200, 800, 600)
+
+    with pytest.raises(ValueError, match="image_x is outside"):
+        CoordinateMapper().image_to_screen(800, 0, window)

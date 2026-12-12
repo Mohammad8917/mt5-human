@@ -7,6 +7,7 @@ Python: 3.13.17+
 
 import json
 import sqlite3
+from contextlib import closing
 from datetime import datetime
 
 from mt5_human.contracts.observations import Observation
@@ -36,22 +37,23 @@ class ObservationRepository:
             raise TypeError("obs must be an Observation instance")
 
         data_json = json.dumps(obs.data, ensure_ascii=False)
-        with database.get_connection() as connection:
-            self._ensure_table(connection)
-            cursor = connection.execute(
-                """
-                INSERT INTO observations (
-                    source, timestamp, confidence, data
-                ) VALUES (?, ?, ?, ?)
-                """,
-                (
-                    obs.source,
-                    obs.timestamp.isoformat(),
-                    obs.confidence,
-                    data_json,
-                ),
-            )
-            observation_id = cursor.lastrowid
+        with closing(database.get_connection()) as connection:
+            with connection:
+                self._ensure_table(connection)
+                cursor = connection.execute(
+                    """
+                    INSERT INTO observations (
+                        source, timestamp, confidence, data
+                    ) VALUES (?, ?, ?, ?)
+                    """,
+                    (
+                        obs.source,
+                        obs.timestamp.isoformat(),
+                        obs.confidence,
+                        data_json,
+                    ),
+                )
+                observation_id = cursor.lastrowid
 
         if observation_id is None:
             raise RuntimeError("SQLite did not return an observation ID")
@@ -59,7 +61,7 @@ class ObservationRepository:
 
     def get_by_id(self, observation_id: int) -> Observation | None:
         """Return one observation by ID, or None when it does not exist."""
-        with database.get_connection() as connection:
+        with closing(database.get_connection()) as connection:
             self._ensure_table(connection)
             row = connection.execute(
                 """
@@ -77,7 +79,7 @@ class ObservationRepository:
 
     def get_all(self) -> list[Observation]:
         """Return all observations in insertion order."""
-        with database.get_connection() as connection:
+        with closing(database.get_connection()) as connection:
             self._ensure_table(connection)
             rows = connection.execute(
                 """

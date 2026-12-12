@@ -1,0 +1,116 @@
+"""SQLite repository for visual screenshot evidence.
+
+Responsibility: Persist and retrieve VisualEvidence metadata using SQLite only.
+Version: v1.00
+Python: 3.13.17+
+"""
+
+import json
+import sqlite3
+from contextlib import closing
+from datetime import datetime
+from pathlib import Path
+
+from mt5_human.contracts.evidence import VisualEvidence
+from mt5_human.storage import database
+
+
+class ScreenshotRepository:
+    """Store and retrieve screenshot evidence metadata in SQLite."""
+
+    def _ensure_table(self, connection: sqlite3.Connection) -> None:
+        """Create the screenshot evidence table when it does not exist."""
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS screenshot_evidence (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                image_path TEXT NOT NULL,
+                timestamp TEXT NOT NULL,
+                region TEXT NOT NULL,
+                integrity_hash TEXT
+            )
+            """
+        )
+
+    def save(self, evidence: VisualEvidence) -> int:
+        """Persist screenshot metadata and return its generated database ID."""
+        if not isinstance(evidence, VisualEvidence):
+            raise TypeError("evidence must be a VisualEvidence instance")
+
+        region_json = json.dumps(evidence.region)
+        with closing(database.get_connection()) as connection, connection:
+            self._ensure_table(connection)
+            cursor = connection.execute(
+                """
+                INSERT INTO screenshot_evidence (
+                    image_path, timestamp, region, integrity_hash
+                ) VALUES (?, ?, ?, ?)
+                """,
+                (
+                    str(evidence.image_path),
+                    evidence.timestamp.isoformat(),
+                    region_json,
+                    evidence.integrity_hash,
+                ),
+            )
+            evidence_id = cursor.lastrowid
+
+        if evidence_id is None:
+            raise RuntimeError("SQLite did not return a screenshot evidence ID")
+        return int(evidence_id)
+
+    def get_by_id(self, evidence_id: int) -> VisualEvidence | None:
+        """Return screenshot evidence by ID, or None when it does not exist."""
+        with closing(database.get_connection()) as connection:
+            self._ensure_table(connection)
+            row = connection.execute(
+                """
+                SELECT image_path, timestamp, region, integrity_hash
+                FROM screenshot_evidence
+                WHERE id = ?
+                """,
+                (evidence_id,),
+            ).fetchone()
+
+        if row is None:
+            return None
+
+        return self._row_to_evidence(row)
+
+    def get_all(self) -> list[VisualEvidence]:
+        """Return all screenshot evidence in insertion order."""
+        with closing(database.get_connection()) as connection:
+            self._ensure_table(connection)
+            rows = connection.execute(
+                """
+                SELECT image_path, timestamp, region, integrity_hash
+                FROM screenshot_evidence
+                ORDER BY id ASC
+                """
+            ).fetchall()
+
+        return [self._row_to_evidence(row) for row in rows]
+
+    @staticmethod
+    def _row_to_evidence(
+        row: tuple[str, str, str, str | None],
+    ) -> VisualEvidence:
+        """Convert one SQLite row into the public VisualEvidence contract."""
+        image_path, timestamp, region_json, integrity_hash = row
+        region_data = json.loads(region_json)
+        region = (
+            (
+                int(region_data[0]),
+                int(region_data[1]),
+                int(region_data[2]),
+                int(region_data[3]),
+            )
+            if region_data is not None
+            else None
+        )
+        return VisualEvidence(
+            image_path=Path(image_path),
+            timestamp=datetime.fromisoformat(timestamp),
+            region=region,
+            integrity_hash=integrity_hash,
+        )

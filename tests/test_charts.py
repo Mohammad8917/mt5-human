@@ -129,3 +129,24 @@ def test_invalid_text_payload_returns_empty_metadata(reader: ChartReader) -> Non
 def test_rejects_non_observation_input(reader: ChartReader) -> None:
     with pytest.raises(TypeError, match="must be an Observation"):
         reader.read_chart("EURUSD M15")  # type: ignore[arg-type]
+
+def test_accepts_single_string_text_payload(reader: ChartReader) -> None:
+    source = Observation(
+        source="ocr:test",
+        data={"texts": "EURUSD M15"},
+    )
+
+    result = reader.read_chart(source)
+
+    assert result.data["symbol"] == "EURUSD"
+    assert result.data["timeframe"] == "M15"
+    assert result.data["all_symbols"] == ["EURUSD"]
+    assert result.data["all_timeframes"] == ["M15"]
+
+
+def test_deduplicates_repeated_timeframe_matches(reader: ChartReader) -> None:
+    result = reader.read_chart(make_ocr("EURUSD M15 M15"))
+
+    assert result.data["timeframe"] == "M15"
+    assert result.data["all_timeframes"] == ["M15"]
+

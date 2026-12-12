@@ -99,6 +99,8 @@ def test_screen_capture_saves_png_for_exact_window_region(
     screenshot = SimpleNamespace(rgb=b"pixel-data", size=(800, 600))
 
     class FakeCapture:
+        monitors = [{"left": 0, "top": 0, "width": 1920, "height": 1080}]
+
         def __enter__(self) -> Self:
             return self
 
@@ -127,6 +129,7 @@ def test_screen_capture_saves_png_for_exact_window_region(
     assert result.name.startswith("mt5_")
     assert result.suffix == ".png"
     assert regions == [{"left": 100, "top": 120, "width": 800, "height": 600}]
+    assert ScreenCapture(tmp_path / "unused").desktop_state is None
 
 
 def test_screen_capture_returns_none_and_logs_on_capture_error(
@@ -137,6 +140,8 @@ def test_screen_capture_returns_none_and_logs_on_capture_error(
     """A capture failure is logged and represented by None."""
 
     class FakeCapture:
+        monitors = [{"left": 0, "top": 0, "width": 1920, "height": 1080}]
+
         def __enter__(self) -> Self:
             return self
 
@@ -173,6 +178,24 @@ def test_screen_capture_rejects_non_positive_dimensions(
     assert not list(tmp_path.glob("*.png"))
 
 
+def test_desktop_state_rejects_non_positive_dimensions() -> None:
+    with pytest.raises(ValueError, match="screen_width must be positive"):
+        DesktopState(screen_width=0, screen_height=1080)
+
+
+def test_desktop_state_rejects_naive_timestamp() -> None:
+    with pytest.raises(ValueError, match="timezone-aware"):
+        DesktopState(screen_width=1920, screen_height=1080, timestamp=__import__("datetime").datetime.now())
+
+
+def test_desktop_state_checks_virtual_desktop_bounds() -> None:
+    state = DesktopState(screen_width=1920, screen_height=1080, screen_left=-1920)
+    inside = WindowInfo("MetaTrader 5", -1800, 100, 800, 600)
+    outside = WindowInfo("MetaTrader 5", 100, 100, 800, 600)
+    assert state.contains_window(inside)
+    assert not state.contains_window(outside)
+
+
 def test_desktop_state_is_frozen() -> None:
     """DesktopState fields cannot be reassigned."""
     state = DesktopState(screen_width=1920, screen_height=1080)
@@ -199,12 +222,16 @@ def test_to_dict_contains_fields() -> None:
     assert set(result) == {
         "screen_width",
         "screen_height",
+        "screen_left",
+        "screen_top",
         "dpi_scale",
         "window_info",
         "timestamp",
     }
     assert result["screen_width"] == 1920
     assert result["screen_height"] == 1080
+    assert result["screen_left"] == 0
+    assert result["screen_top"] == 0
     assert result["dpi_scale"] == 1.0
     assert result["window_info"] is None
     assert isinstance(result["timestamp"], str)

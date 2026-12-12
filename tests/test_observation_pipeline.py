@@ -96,3 +96,52 @@ def test_pipeline_rejects_invalid_ocr_settings(
             ocr_language=language,
             confidence_threshold=threshold,
         )
+
+@pytest.mark.parametrize(
+    ("texts", "expected_conclusion"),
+    [
+        (
+            ["XAUUSD"],
+            "Partial chart labels detected: symbol=XAUUSD, timeframe=unknown.",
+        ),
+        (
+            ["M5"],
+            "Partial chart labels detected: symbol=unknown, timeframe=M5.",
+        ),
+        (
+            ["MT5", "THE"],
+            "Chart symbol and timeframe could not be identified confidently.",
+        ),
+    ],
+)
+def test_pipeline_reports_partial_or_missing_chart_labels(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    texts: list[str],
+    expected_conclusion: str,
+) -> None:
+    image_path = tmp_path / "mt5.png"
+    image_path.write_bytes(b"fake-image-content")
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "pipeline.db")
+    ocr_result = Observation(
+        source="ocr:mt5.png",
+        confidence=0.9,
+        data={"texts": texts},
+    )
+
+    class FakeTextRecognition:
+        def extract_text(
+            self,
+            path: Path,
+            confidence_threshold: float,
+            lang: str,
+        ) -> Observation:
+            return ocr_result
+
+    pipeline = ObservationPipeline(text_recognition=FakeTextRecognition())  # type: ignore[arg-type]
+    report = pipeline.process(image_path)
+
+    assert report.conclusion.startswith(expected_conclusion)
+    assert len(report.observations) == 2
+    assert AnalysisRepository().get_all() == [report]
+

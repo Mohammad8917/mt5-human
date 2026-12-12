@@ -286,6 +286,7 @@ def test_activate_calls_window_activate(monkeypatch: pytest.MonkeyPatch) -> None
         top=20,
         width=1280,
         height=720,
+        maximize=lambda: calls.append("maximize"),
         activate=lambda: calls.append("activate"),
     )
     monkeypatch.setitem(
@@ -297,7 +298,7 @@ def test_activate_calls_window_activate(monkeypatch: pytest.MonkeyPatch) -> None
     result = WindowFocus().activate(WindowInfo("MetaTrader 5", 10, 20, 1280, 720))
 
     assert result is True
-    assert calls == ["activate"]
+    assert calls == ["maximize", "activate"]
 
 
 def test_activate_returns_false_on_error(
@@ -315,6 +316,7 @@ def test_activate_returns_false_on_error(
         top=20,
         width=1280,
         height=720,
+        maximize=lambda: None,
         activate=fail_activation,
     )
     monkeypatch.setitem(

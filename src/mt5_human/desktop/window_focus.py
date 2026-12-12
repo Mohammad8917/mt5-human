@@ -21,13 +21,8 @@ class WindowFocus:
     @staticmethod
     def _matches(window: Any, info: WindowInfo) -> bool:
         """Return whether a pygetwindow window matches the supplied metadata."""
-        return (
-            window.title == info.title
-            and window.left == info.left
-            and window.top == info.top
-            and window.width == info.width
-            and window.height == info.height
-        )
+        # Window geometry can change after WindowInfo was captured.
+        return window.title == info.title
 
     def is_active(self, window: WindowInfo) -> bool:
         """Return whether the supplied window is currently in the foreground."""

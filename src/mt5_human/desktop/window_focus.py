@@ -19,7 +19,7 @@ class WindowFocus:
 
     @staticmethod
     def _matches(window: Any, info: WindowInfo) -> bool:
-        """Return whether the window title identifies the supplied MT5 window."""
+        """Match by native handle when available, otherwise by exact title."""
         # Native identity is stable while geometry changes after maximizing.
         if info.window_handle is not None:
             return getattr(window, "_hWnd", None) == info.window_handle

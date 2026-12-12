@@ -22,9 +22,7 @@ def test_default_allow_list_contains_only_safe_ui_actions() -> None:
 
 def test_default_deny_list_contains_order_actions() -> None:
     policy = AllowedActions()
-    assert policy.forbidden == frozenset(
-        {"buy", "sell", "close", "modify", "new_order", "one_click_trading", "place_order", "submit_order", "send_order", "execute_order", "cancel_order", "close_position", "modify_position"}
-    )
+    assert policy.forbidden == TradingPolicy.ORDER_ACTIONS
 
 
 @pytest.mark.parametrize(

@@ -13,6 +13,7 @@ from mt5_human.contracts.observations import Observation
 from mt5_human.core.application import Application
 from mt5_human.core.lifecycle import Lifecycle
 from mt5_human.core.state_manager import AppState, StateManager
+from mt5_human.desktop.desktop_state import DesktopState
 from mt5_human.desktop.window_manager import WindowInfo
 from mt5_human.intelligence.reasoning.analysis_report import AnalysisReport
 
@@ -73,6 +74,7 @@ def test_application_renders_read_only_panels_after_analysis(tmp_path: Path) -> 
     calls: list[object] = []
     report = make_report()
     window = WindowInfo("MetaTrader 5", 0, 0, 1280, 720, dpi_scale=1.5)
+    desktop = DesktopState(1920, 1080, 1.5, window)
 
     class FakePipeline:
         def process(self, image_path: Path) -> AnalysisReport:
@@ -85,6 +87,9 @@ def test_application_renders_read_only_panels_after_analysis(tmp_path: Path) -> 
     class FakeTerminalPanel:
         def show_window_info(self, window_info: WindowInfo) -> None:
             calls.append(window_info)
+
+        def show_desktop_state(self, desktop_state: DesktopState | None) -> None:
+            calls.append(desktop_state)
 
         def show_recent_observations(self) -> None:
             calls.append("observations")
@@ -104,8 +109,10 @@ def test_application_renders_read_only_panels_after_analysis(tmp_path: Path) -> 
         analysis_panel=FakeAnalysisPanel(),  # type: ignore[arg-type]
     )
 
-    assert app.run(tmp_path / "capture.png", window_info=window) is report
-    assert calls == [window, "observations", report, "reports", "dashboard"]
+    assert app.run(
+        tmp_path / "capture.png", window_info=window, desktop_state=desktop
+    ) is report
+    assert calls == [window, desktop, "observations", report, "reports", "dashboard"]
 
 
 def test_application_marks_error_and_stops_lifecycle_on_failure(

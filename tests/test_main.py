@@ -1,19 +1,21 @@
 """Tests for the MT5-Human application entry point.
 
-Responsibility: Verify terminal startup precedes application startup.
+Responsibility: Verify live terminal startup and screenshot orchestration.
 Version: v1.00
 Python: 3.13.17+
 """
+
+from pathlib import Path
 
 import pytest
 
 from mt5_human import main as main_module
 
 
-def test_main_starts_mt5_before_application(
+def test_main_starts_mt5_and_captures_before_application(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The terminal is ensured running before the application starts."""
+    """The live MT5 window is captured before the application starts."""
     calls: list[str] = []
 
     class FakeLauncher:
@@ -21,22 +23,49 @@ def test_main_starts_mt5_before_application(
             calls.append("terminal")
             return True
 
+    class FakeWindowManager:
+        def find_mt5_window(self, title: str) -> object:
+            calls.append(f"find:{title}")
+            return object()
+
+    class FakeWindowFocus:
+        def activate(self, window: object) -> bool:
+            calls.append("activate")
+            return True
+
+        def is_active(self, window: object) -> bool:
+            calls.append("active")
+            return True
+
+    class FakeScreenCapture:
+        def capture_window(self, window: object) -> Path:
+            calls.append("capture")
+            return Path("live-test.png")
+
     class FakeApplication:
         def run(self) -> None:
             calls.append("application")
 
     monkeypatch.setattr(main_module, "TerminalLauncher", FakeLauncher)
+    monkeypatch.setattr(main_module, "WindowManager", FakeWindowManager)
+    monkeypatch.setattr(main_module, "WindowFocus", FakeWindowFocus)
+    monkeypatch.setattr(main_module, "ScreenCapture", FakeScreenCapture)
     monkeypatch.setattr(main_module, "Application", FakeApplication)
+    monkeypatch.setattr(main_module.time, "sleep", lambda seconds: None)
 
     main_module.main()
 
-    assert calls == ["terminal", "application"]
+    assert calls[0] == "terminal"
+    assert "activate" in calls
+    assert "active" in calls
+    assert "capture" in calls
+    assert calls[-1] == "application"
 
 
 def test_main_stops_when_mt5_cannot_be_started(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The application does not start when terminal startup cannot be verified."""
+    """The application does not start when terminal startup fails."""
 
     class FakeLauncher:
         def launch(self) -> bool:
@@ -50,4 +79,29 @@ def test_main_stops_when_mt5_cannot_be_started(
     monkeypatch.setattr(main_module, "Application", FakeApplication)
 
     with pytest.raises(SystemExit, match="Unable to start or verify"):
+        main_module.main()
+
+
+def test_main_stops_when_mt5_window_is_not_found(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The live flow fails closed when no MT5 window appears."""
+
+    class FakeLauncher:
+        def launch(self) -> bool:
+            return True
+
+    class FakeWindowManager:
+        def find_mt5_window(self, title: str) -> None:
+            return None
+
+    monkeypatch.setattr(main_module, "TerminalLauncher", FakeLauncher)
+    monkeypatch.setattr(main_module, "WindowManager", FakeWindowManager)
+    monkeypatch.setattr(
+        main_module.time,
+        "monotonic",
+        lambda: main_module.WINDOW_START_TIMEOUT_SECONDS + 1,
+    )
+
+    with pytest.raises(SystemExit, match="window was not found"):
         main_module.main()

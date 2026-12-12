@@ -13,6 +13,7 @@ from mt5_human.contracts.observations import Observation
 from mt5_human.core.application import Application
 from mt5_human.core.lifecycle import Lifecycle
 from mt5_human.core.state_manager import AppState, StateManager
+from mt5_human.desktop.window_manager import WindowInfo
 from mt5_human.intelligence.reasoning.analysis_report import AnalysisReport
 
 
@@ -66,6 +67,45 @@ def test_application_runs_pipeline_and_publishes_completion(
     assert states == [AppState.RUNNING, AppState.STOPPED]
     assert app.state_manager.get_state() is AppState.STOPPED
     assert app.lifecycle.get_state().value == "STOPPED"
+
+
+def test_application_renders_read_only_panels_after_analysis(tmp_path: Path) -> None:
+    calls: list[object] = []
+    report = make_report()
+    window = WindowInfo("MetaTrader 5", 0, 0, 1280, 720, dpi_scale=1.5)
+
+    class FakePipeline:
+        def process(self, image_path: Path) -> AnalysisReport:
+            return report
+
+    class FakeDashboard:
+        def show_status(self) -> None:
+            calls.append("dashboard")
+
+    class FakeTerminalPanel:
+        def show_window_info(self, window_info: WindowInfo) -> None:
+            calls.append(window_info)
+
+        def show_recent_observations(self) -> None:
+            calls.append("observations")
+
+    class FakeAnalysisPanel:
+        def show_report(self, analysis_report: AnalysisReport) -> None:
+            calls.append(analysis_report)
+
+        def show_recent_reports(self) -> None:
+            calls.append("reports")
+
+    app = Application(
+        config_path=str(write_config(tmp_path)),
+        pipeline=FakePipeline(),  # type: ignore[arg-type]
+        dashboard=FakeDashboard(),  # type: ignore[arg-type]
+        terminal_panel=FakeTerminalPanel(),  # type: ignore[arg-type]
+        analysis_panel=FakeAnalysisPanel(),  # type: ignore[arg-type]
+    )
+
+    assert app.run(tmp_path / "capture.png", window_info=window) is report
+    assert calls == [window, "observations", report, "reports", "dashboard"]
 
 
 def test_application_marks_error_and_stops_lifecycle_on_failure(

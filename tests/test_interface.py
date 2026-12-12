@@ -118,6 +118,7 @@ def test_show_window_info(capsys) -> None:
     assert "top=200" in output
     assert "width=1280" in output
     assert "height=720" in output
+    assert "dpi_scale=1.0" in output
 
 
 def test_show_window_info_none(capsys) -> None:

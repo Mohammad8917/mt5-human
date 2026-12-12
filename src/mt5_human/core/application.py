@@ -56,6 +56,7 @@ class Application:
 
     def run(self, image_path: Path) -> AnalysisReport:
         """Process a captured MT5 image and persist its visual evidence and report."""
+        logging.basicConfig(level=logging.INFO)
         path = Path(image_path)
         self.lifecycle.start()
         self.state_manager.set_state(AppState.RUNNING)

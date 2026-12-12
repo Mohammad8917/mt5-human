@@ -1,23 +1,28 @@
 """MT5 window discovery.
 
-Responsibility: Locate an MT5 window and return physical-pixel geometry.
+Responsibility: Locate the configured MT5 process window and return physical-pixel geometry.
 Version: v1.00
 Python: 3.13.17+
 """
 
 import ctypes
 import logging
+import os
 import sys
 from dataclasses import dataclass
 from importlib import import_module
+from pathlib import Path
 from typing import Any
 
 logger = logging.getLogger(__name__)
 
+DEFAULT_TERMINAL_PATH = Path(r"C:\Program Files\MetaTrader 5\terminal64.exe")
+PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+
 
 @dataclass(frozen=True)
 class WindowInfo:
-    """Describe a desktop window in physical screen pixels."""
+    """Describe a desktop window and its verified owning process."""
 
     title: str
     left: int
@@ -26,10 +31,74 @@ class WindowInfo:
     height: int
     dpi_scale: float = 1.0
     window_handle: int | None = None
+    process_id: int | None = None
 
 
 class WindowManager:
-    """Find MetaTrader windows and normalize Windows geometry to physical pixels."""
+    """Find only windows owned by the configured MT5 executable."""
+
+    def __init__(
+        self,
+        executable_path: Path = DEFAULT_TERMINAL_PATH,
+    ) -> None:
+        """Store the exact executable identity expected for the MT5 window."""
+        self._executable_path = Path(executable_path)
+
+    @staticmethod
+    def _normalize_executable_path(path: str | Path) -> str:
+        """Normalize a Windows executable path for case-insensitive comparison."""
+        return os.path.normcase(os.path.abspath(os.path.normpath(str(path))))
+
+    @staticmethod
+    def _window_process_id(window_handle: int) -> int:
+        """Return the process ID that owns a native Windows window handle."""
+        if sys.platform != "win32":
+            raise RuntimeError("Native MT5 window identity is available only on Windows")
+
+        from ctypes import wintypes
+
+        process_id = wintypes.DWORD()
+        thread_id = ctypes.windll.user32.GetWindowThreadProcessId(
+            wintypes.HWND(window_handle),
+            ctypes.byref(process_id),
+        )
+        if not thread_id or not process_id.value:
+            raise OSError("Unable to determine the process owning the MT5 window")
+        return int(process_id.value)
+
+    @staticmethod
+    def _process_executable_path(process_id: int) -> Path:
+        """Read a process executable path without relying on its window title."""
+        if sys.platform != "win32":
+            raise RuntimeError("Native MT5 process identity is available only on Windows")
+
+        from ctypes import wintypes
+
+        kernel32 = ctypes.windll.kernel32
+        process_handle = kernel32.OpenProcess(
+            PROCESS_QUERY_LIMITED_INFORMATION,
+            False,
+            process_id,
+        )
+        if not process_handle:
+            raise OSError(f"Unable to open MT5 candidate process {process_id}")
+
+        try:
+            buffer = ctypes.create_unicode_buffer(32768)
+            buffer_size = wintypes.DWORD(len(buffer))
+            success = kernel32.QueryFullProcessImageNameW(
+                process_handle,
+                0,
+                buffer,
+                ctypes.byref(buffer_size),
+            )
+            if not success:
+                raise OSError(
+                    f"Unable to read executable path for process {process_id}"
+                )
+            return Path(buffer.value)
+        finally:
+            kernel32.CloseHandle(process_handle)
 
     @staticmethod
     def _enable_per_monitor_dpi_awareness() -> None:
@@ -84,7 +153,12 @@ class WindowManager:
         return window.left, window.top, window.width, window.height, 1.0
 
     def find_mt5_window(self, title: str = "MetaTrader 5") -> WindowInfo | None:
-        """Return the first window matching title, or None when no match exists."""
+        """Return the unique title candidate owned by the configured executable.
+
+        A title match is only a discovery hint. Native HWND, owning PID, and the
+        process's full executable path establish identity. Ambiguous or
+        unverifiable candidates fail closed instead of selecting the first one.
+        """
         self._enable_per_monitor_dpi_awareness()
         pygetwindow: Any = import_module("pygetwindow")
         windows = pygetwindow.getWindowsWithTitle(title)
@@ -93,7 +167,40 @@ class WindowManager:
             logger.warning("MT5 window not found: %s", title)
             return None
 
-        window = windows[0]
+        expected_path = self._normalize_executable_path(self._executable_path)
+        verified: list[tuple[Any, int]] = []
+        for candidate in windows:
+            hwnd = getattr(candidate, "_hWnd", None)
+            if not isinstance(hwnd, int) or hwnd <= 0:
+                raise RuntimeError(
+                    "Cannot verify MT5 window identity: native window handle is unavailable"
+                )
+            try:
+                process_id = self._window_process_id(hwnd)
+                executable_path = self._process_executable_path(process_id)
+            except (OSError, RuntimeError) as error:
+                logger.exception("Unable to verify an MT5 window candidate")
+                raise RuntimeError(
+                    "Cannot verify MT5 window identity; refusing title-only selection"
+                ) from error
+
+            if self._normalize_executable_path(executable_path) == expected_path:
+                verified.append((candidate, process_id))
+
+        if not verified:
+            logger.warning(
+                "No window matched configured MT5 executable: %s",
+                self._executable_path,
+            )
+            return None
+
+        if len(verified) != 1:
+            raise RuntimeError(
+                "Multiple windows belong to the configured MT5 executable; "
+                "refusing ambiguous window selection"
+            )
+
+        window, process_id = verified[0]
         left, top, width, height, dpi_scale = self._physical_geometry(window)
         return WindowInfo(
             title=window.title,
@@ -102,9 +209,6 @@ class WindowManager:
             width=width,
             height=height,
             dpi_scale=dpi_scale,
-            window_handle=(
-                int(window._hWnd)
-                if getattr(window, "_hWnd", None) is not None
-                else None
-            ),
+            window_handle=int(window._hWnd),
+            process_id=process_id,
         )

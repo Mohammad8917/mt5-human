@@ -7,5 +7,6 @@ Python: 3.13.17+
 
 from mt5_human.storage.database import get_connection
 from mt5_human.storage.observation_repository import ObservationRepository
+from mt5_human.storage.screenshot_repository import ScreenshotRepository
 
-__all__ = ["ObservationRepository", "get_connection"]
+__all__ = ["ObservationRepository", "ScreenshotRepository", "get_connection"]

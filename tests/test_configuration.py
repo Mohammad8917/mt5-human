@@ -66,3 +66,32 @@ def test_configuration_init() -> None:
     config = Configuration()
 
     assert config.config_path == Path("config/application.yaml")
+
+@pytest.mark.parametrize(
+    "content",
+    ["- item\n", "42\n", "app: invalid\n", "app:\n  name: []\n"],
+)
+def test_load_rejects_non_mapping_configuration_sections(
+    tmp_path: Path, content: str
+) -> None:
+    config_path = write_config(tmp_path, content)
+
+    with pytest.raises(TypeError):
+        Configuration(str(config_path)).load()
+
+
+@pytest.mark.parametrize(
+    ("app_fields", "missing_field"),
+    [
+        ("name: '   '\n  version: '1.00'\n", "app.name"),
+        ("name: mt5-human\n  version: ''\n", "app.version"),
+    ],
+)
+def test_load_rejects_blank_required_app_fields(
+    tmp_path: Path, app_fields: str, missing_field: str
+) -> None:
+    config_path = write_config(tmp_path, "app:\n  " + app_fields)
+
+    with pytest.raises(ValueError, match=missing_field):
+        Configuration(str(config_path)).load()
+

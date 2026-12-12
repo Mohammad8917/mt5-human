@@ -25,6 +25,19 @@ class AllowedActions:
     )
     forbidden: frozenset[str] = field(default_factory=lambda: TradingPolicy.ORDER_ACTIONS)
 
+    def __post_init__(self) -> None:
+        """Require immutable, normalized action sets at construction time."""
+        for name, actions in (("allowed", self.allowed), ("forbidden", self.forbidden)):
+            if not isinstance(actions, frozenset):
+                raise TypeError(f"{name} actions must be a frozenset")
+            if any(
+                not isinstance(action, str)
+                or not action
+                or action != action.strip().lower()
+                for action in actions
+            ):
+                raise ValueError(f"{name} actions must be non-empty normalized strings")
+
     def is_allowed(self, action: str) -> bool:
         """Return whether an action is explicitly allow-listed and not denied."""
         if not isinstance(action, str):

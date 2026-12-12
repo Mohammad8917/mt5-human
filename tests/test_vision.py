@@ -441,3 +441,60 @@ def test_ocr_engine_failure_is_not_reported_as_empty_success(
 
     with pytest.raises(OCRExecutionError, match="OCR engine could not process"):
         TextRecognition().extract_text(image_path, lang="eng")
+
+
+
+def test_preprocessor_rejects_unsupported_input_type() -> None:
+    """Preprocessing accepts only PIL images and pathlib paths."""
+    with pytest.raises(TypeError, match="PIL Image or pathlib.Path"):
+        ImagePreprocessor().to_grayscale("not-an-image")  # type: ignore[arg-type]
+
+
+def test_preprocessor_logs_and_reraises_unreadable_path(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """An unreadable image path is logged and its I/O error is preserved."""
+    missing_path = tmp_path / "missing.png"
+
+    with pytest.raises(OSError):
+        ImagePreprocessor().to_grayscale(missing_path)
+
+    assert "Unable to read image" in caplog.text
+
+
+@pytest.mark.parametrize("threshold", [True, 1.5, "128"])
+def test_binarize_rejects_non_integer_threshold(threshold: object) -> None:
+    """Boolean and non-integer thresholds are rejected rather than coerced."""
+    image = Image.new("L", (1, 1), 128)
+
+    with pytest.raises(TypeError, match="threshold must be an integer"):
+        ImagePreprocessor().binarize(image, threshold=threshold)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("threshold", [-1, 256])
+def test_binarize_rejects_threshold_outside_pixel_range(
+    threshold: int,
+) -> None:
+    """Thresholds outside the 8-bit grayscale range are rejected."""
+    image = Image.new("L", (1, 1), 128)
+
+    with pytest.raises(ValueError, match="between 0 and 255"):
+        ImagePreprocessor().binarize(image, threshold=threshold)
+
+
+@pytest.mark.parametrize(
+    ("threshold", "expected"),
+    [(0, [255, 255]), (255, [0, 255])],
+)
+def test_binarize_accepts_boundary_thresholds(
+    threshold: int,
+    expected: list[int],
+) -> None:
+    """The minimum and maximum valid thresholds preserve defined semantics."""
+    image = Image.new("L", (2, 1))
+    image.putdata([0, 255])
+
+    result = ImagePreprocessor().binarize(image, threshold=threshold)
+
+    assert list(result.get_flattened_data()) == expected

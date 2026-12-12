@@ -87,3 +87,43 @@ def test_app_state_enum_values() -> None:
     assert AppState.RUNNING.value == "running"
     assert AppState.STOPPED.value == "stopped"
     assert AppState.ERROR.value == "error"
+
+
+def test_set_state_rejects_non_app_state_values() -> None:
+    manager = StateManager()
+
+    try:
+        manager.set_state("running")  # type: ignore[arg-type]
+    except TypeError as error:
+        assert str(error) == "new_state must be an AppState"
+    else:
+        raise AssertionError("Expected TypeError for an invalid state")
+
+
+def test_subscriber_failure_does_not_block_other_subscribers(caplog) -> None:
+    manager = StateManager()
+    received: list[AppState] = []
+
+    def failing_subscriber(state: AppState) -> None:
+        raise RuntimeError("subscriber failure")
+
+    manager.subscribe(failing_subscriber)
+    manager.subscribe(received.append)
+
+    with caplog.at_level("ERROR", logger="mt5_human.core.state_manager"):
+        manager.set_state(AppState.RUNNING)
+
+    assert manager.get_state() is AppState.RUNNING
+    assert received == [AppState.RUNNING]
+    assert "State change subscriber failed" in caplog.text
+
+
+def test_subscribe_rejects_non_callable_handler() -> None:
+    manager = StateManager()
+
+    try:
+        manager.subscribe(None)  # type: ignore[arg-type]
+    except TypeError as error:
+        assert str(error) == "handler must be callable"
+    else:
+        raise AssertionError("Expected TypeError for a non-callable handler")

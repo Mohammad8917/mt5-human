@@ -36,7 +36,7 @@ class AnalysisReport:
         evidence: dict[str, object] | None = None
         if self.evidence is not None:
             evidence = {
-                "image_path": str(self.evidence.image_path),
+                "image_path": self.evidence.image_path.as_posix(),
                 "timestamp": self.evidence.timestamp.isoformat(),
                 "region": (
                     list(self.evidence.region)

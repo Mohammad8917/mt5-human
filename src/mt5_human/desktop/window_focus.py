@@ -20,23 +20,18 @@ class WindowFocus:
     @staticmethod
     def _matches(window: Any, info: WindowInfo) -> bool:
         """Match native handle and, when available, its owning process ID."""
-        if info.window_handle is not None:
-            if getattr(window, "_hWnd", None) != info.window_handle:
-                return False
-            if info.process_id is not None:
-                try:
-                    return (
-                        WindowManager._window_process_id(info.window_handle)
-                        == info.process_id
-                    )
-                except (OSError, RuntimeError):
-                    logger.exception("Unable to verify the MT5 window process identity")
-                    return False
-            return True
-
-        # Compatibility for callers constructing WindowInfo manually. The live
-        # application path always receives a verified HWND/PID from WindowManager.
-        return window.title == info.title
+        if info.window_handle is None or info.process_id is None:
+            return False
+        if getattr(window, "_hWnd", None) != info.window_handle:
+            return False
+        try:
+            return (
+                WindowManager._window_process_id(info.window_handle)
+                == info.process_id
+            )
+        except Exception:
+            logger.exception("Unable to verify the MT5 window process identity")
+            return False
 
     def is_active(self, window: WindowInfo) -> bool:
         """Return whether the supplied native window is currently foreground."""

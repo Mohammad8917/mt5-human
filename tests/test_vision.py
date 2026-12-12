@@ -114,9 +114,10 @@ def test_confidence_threshold_filters(
         image: Image.Image,
         *,
         lang: str,
+        config: str,
         output_type: object,
     ) -> dict[str, list[str]]:
-        del image, lang, output_type
+        del image, lang, config, output_type
         return {"text": ["LOW", "HIGH", ""], "conf": ["20", "90", "-1"]}
 
     monkeypatch.setattr(

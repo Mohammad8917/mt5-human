@@ -97,11 +97,8 @@ def test_main_stops_when_mt5_window_is_not_found(
 
     monkeypatch.setattr(main_module, "TerminalLauncher", FakeLauncher)
     monkeypatch.setattr(main_module, "WindowManager", FakeWindowManager)
-    monkeypatch.setattr(
-        main_module.time,
-        "monotonic",
-        lambda: main_module.WINDOW_START_TIMEOUT_SECONDS + 1,
-    )
+    monkeypatch.setattr(main_module, "WINDOW_START_TIMEOUT_SECONDS", 0.0)
+    monkeypatch.setattr(main_module.time, "monotonic", lambda: 0.0)
 
     with pytest.raises(SystemExit, match="window was not found"):
         main_module.main()

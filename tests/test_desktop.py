@@ -179,6 +179,153 @@ def test_find_mt5_window_uses_native_physical_geometry_and_dpi(
 
 
 
+
+def test_window_process_id_reads_native_owner_pid(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The native HWND lookup returns the owning process identifier."""
+    from ctypes import wintypes
+
+    from mt5_human.desktop import window_manager as module
+
+    def get_window_thread_process_id(
+        handle: object,
+        process_id_pointer: object,
+    ) -> int:
+        ctypes.cast(
+            process_id_pointer,
+            ctypes.POINTER(wintypes.DWORD),
+        ).contents.value = 456
+        return 12
+
+    monkeypatch.setattr(module.sys, "platform", "win32")
+    monkeypatch.setattr(
+        module.ctypes,
+        "windll",
+        SimpleNamespace(
+            user32=SimpleNamespace(
+                GetWindowThreadProcessId=get_window_thread_process_id
+            )
+        ),
+        raising=False,
+    )
+
+    assert WindowManager._window_process_id(321) == 456
+
+
+def test_window_process_id_rejects_unowned_handle(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A native API failure cannot produce a guessed process identifier."""
+    from mt5_human.desktop import window_manager as module
+
+    monkeypatch.setattr(module.sys, "platform", "win32")
+    monkeypatch.setattr(
+        module.ctypes,
+        "windll",
+        SimpleNamespace(
+            user32=SimpleNamespace(GetWindowThreadProcessId=lambda handle, pointer: 0)
+        ),
+        raising=False,
+    )
+
+    with pytest.raises(OSError, match="process owning"):
+        WindowManager._window_process_id(321)
+
+
+def test_process_executable_path_reads_and_closes_process_handle(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The full executable path is read and the native process handle is closed."""
+    from mt5_human.desktop import window_manager as module
+
+    calls: list[str] = []
+
+    def query_image_path(
+        process_handle: int,
+        flags: int,
+        buffer: Any,
+        buffer_size: object,
+    ) -> int:
+        buffer.value = r"C:\\Program Files\\MetaTrader 5\\terminal64.exe"
+        return 1
+
+    kernel32 = SimpleNamespace(
+        OpenProcess=lambda access, inherit, process_id: 987,
+        QueryFullProcessImageNameW=query_image_path,
+        CloseHandle=lambda handle: calls.append(f"closed:{handle}") or 1,
+    )
+    monkeypatch.setattr(module.sys, "platform", "win32")
+    monkeypatch.setattr(
+        module.ctypes,
+        "windll",
+        SimpleNamespace(kernel32=kernel32),
+        raising=False,
+    )
+
+    result = WindowManager._process_executable_path(456)
+
+    assert result == Path(r"C:\\Program Files\\MetaTrader 5\\terminal64.exe")
+    assert calls == ["closed:987"]
+
+
+def test_process_executable_path_fails_when_process_cannot_be_opened(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An inaccessible candidate process is not treated as a non-MT5 process."""
+    from mt5_human.desktop import window_manager as module
+
+    monkeypatch.setattr(module.sys, "platform", "win32")
+    monkeypatch.setattr(
+        module.ctypes,
+        "windll",
+        SimpleNamespace(
+            kernel32=SimpleNamespace(OpenProcess=lambda access, inherit, pid: 0)
+        ),
+        raising=False,
+    )
+
+    with pytest.raises(OSError, match="Unable to open MT5 candidate process"):
+        WindowManager._process_executable_path(456)
+
+
+def test_process_executable_path_closes_handle_when_query_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A failed executable-path query still releases its native process handle."""
+    from mt5_human.desktop import window_manager as module
+
+    calls: list[int] = []
+    kernel32 = SimpleNamespace(
+        OpenProcess=lambda access, inherit, process_id: 987,
+        QueryFullProcessImageNameW=lambda handle, flags, buffer, size: 0,
+        CloseHandle=lambda handle: calls.append(handle) or 1,
+    )
+    monkeypatch.setattr(module.sys, "platform", "win32")
+    monkeypatch.setattr(
+        module.ctypes,
+        "windll",
+        SimpleNamespace(kernel32=kernel32),
+        raising=False,
+    )
+
+    with pytest.raises(OSError, match="Unable to read executable path"):
+        WindowManager._process_executable_path(456)
+
+    assert calls == [987]
+
+
+def test_native_process_identity_is_rejected_off_windows(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Windows process identity APIs are never emulated on another platform."""
+    from mt5_human.desktop import window_manager as module
+
+    monkeypatch.setattr(module.sys, "platform", "linux")
+
+    with pytest.raises(RuntimeError, match="only on Windows"):
+        WindowManager._window_process_id(321)
+    with pytest.raises(RuntimeError, match="only on Windows"):
+        WindowManager._process_executable_path(456)
+
 def test_find_mt5_window_ignores_title_match_from_different_executable(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -560,6 +707,37 @@ def test_is_active_matches_native_window_handle(monkeypatch: pytest.MonkeyPatch)
         WindowInfo("MetaTrader 5", 10, 20, 1280, 720, window_handle=100)
     )
 
+
+
+def test_is_active_rejects_reused_handle_owned_by_different_process(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A matching HWND is insufficient if its current owner PID has changed."""
+    from mt5_human.desktop import window_manager as window_manager_module
+
+    active = SimpleNamespace(title="MetaTrader 5", _hWnd=321)
+    monkeypatch.setattr(
+        WindowManager,
+        "_window_process_id",
+        staticmethod(lambda handle: 999),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "pygetwindow",
+        SimpleNamespace(getActiveWindow=lambda: active),
+    )
+
+    assert not WindowFocus().is_active(
+        WindowInfo(
+            "MetaTrader 5",
+            10,
+            20,
+            1280,
+            720,
+            window_handle=321,
+            process_id=456,
+        )
+    )
 
 def test_is_active_returns_true_when_active(monkeypatch: pytest.MonkeyPatch) -> None:
     """The supplied window is active when its metadata matches the foreground window."""

@@ -14,6 +14,7 @@ from mt5_human.core.event_bus import EventBus
 from mt5_human.core.lifecycle import Lifecycle
 from mt5_human.core.observation_pipeline import ObservationPipeline
 from mt5_human.core.state_manager import AppState, StateManager
+from mt5_human.desktop.desktop_state import DesktopState
 from mt5_human.desktop.window_manager import WindowInfo
 from mt5_human.intelligence.reasoning.analysis_report import AnalysisReport
 from mt5_human.interaction.permissions.interaction_guard import InteractionGuard
@@ -91,6 +92,7 @@ class Application:
         self,
         image_path: Path,
         window_info: WindowInfo | None = None,
+        desktop_state: DesktopState | None = None,
     ) -> AnalysisReport:
         """Analyze a captured MT5 image and render read-only operational reports."""
         if not self.lifecycle.start_exclusive():
@@ -106,6 +108,7 @@ class Application:
             self.event_bus.publish("analysis.completed", report)
             if window_info is not None:
                 self.terminal_panel.show_window_info(window_info)
+            self.terminal_panel.show_desktop_state(desktop_state)
             self.terminal_panel.show_recent_observations()
             self.analysis_panel.show_report(report)
             self.analysis_panel.show_recent_reports()

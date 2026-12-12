@@ -1,1 +1,112 @@
-"""Recognize text in captured images; implementation pending."""
+"""Extract text from images with Tesseract OCR.
+
+Responsibility: Perform optical character recognition on image files only.
+Version: v1.00
+Python: 3.13.17+
+"""
+
+import logging
+from pathlib import Path
+
+import pytesseract
+from PIL import Image
+from pytesseract import Output
+from pytesseract.pytesseract import TesseractError, TesseractNotFoundError
+
+from mt5_human.contracts.observations import Observation
+
+logger = logging.getLogger(__name__)
+
+
+class TextRecognition:
+    """Extract recognized text and confidence values from an image."""
+
+    def __init__(self, tesseract_cmd: str | Path | None = None) -> None:
+        """Configure the optional path to the Tesseract executable.
+
+        pytesseract exposes the executable path as module-level configuration.
+        Supplying a path therefore updates that shared setting.
+        """
+        self.tesseract_cmd = (
+            str(Path(tesseract_cmd)) if tesseract_cmd is not None else None
+        )
+        if self.tesseract_cmd is not None:
+            pytesseract.pytesseract.tesseract_cmd = self.tesseract_cmd
+
+    def extract_text(
+        self,
+        image_path: Path,
+        confidence_threshold: float = 0.5,
+        lang: str = "fas+eng",
+    ) -> Observation:
+        """Return recognized words meeting the requested confidence threshold."""
+        path = Path(image_path)
+        source = f"ocr:{path.name}"
+
+        try:
+            if (
+                isinstance(confidence_threshold, bool)
+                or not isinstance(confidence_threshold, (int, float))
+                or not 0.0 <= confidence_threshold <= 1.0
+            ):
+                raise ValueError(
+                    "confidence_threshold must be between 0.0 and 1.0"
+                )
+            if not isinstance(lang, str) or not lang.strip():
+                raise ValueError("lang must be a non-empty language code")
+
+            with Image.open(path) as source_image:
+                image = source_image.convert("RGB")
+
+            result = pytesseract.image_to_data(
+                image,
+                lang=lang,
+                output_type=Output.DICT,
+            )
+            raw_texts = result.get("text", [])
+            raw_confidences = result.get("conf", [])
+
+            texts: list[str] = []
+            accepted_confidences: list[float] = []
+            raw_count = 0
+
+            for raw_text, raw_confidence in zip(
+                raw_texts, raw_confidences, strict=False
+            ):
+                text = str(raw_text).strip()
+                if not text:
+                    continue
+
+                raw_count += 1
+                try:
+                    confidence = float(raw_confidence) / 100.0
+                except (TypeError, ValueError):
+                    continue
+
+                if confidence >= confidence_threshold and confidence >= 0.0:
+                    texts.append(text)
+                    accepted_confidences.append(min(confidence, 1.0))
+
+            confidence = (
+                sum(accepted_confidences) / len(accepted_confidences)
+                if accepted_confidences
+                else 0.0
+            )
+            return Observation(
+                source=source,
+                confidence=confidence,
+                data={"texts": texts, "raw_count": raw_count},
+            )
+        except (
+            OSError,
+            ValueError,
+            TypeError,
+            TesseractError,
+            TesseractNotFoundError,
+        ) as error:
+            logger.error("OCR failed for %s: %s", path, error)
+            return Observation(
+                source=source,
+                confidence=0.0,
+                data={"texts": [], "raw_count": 0},
+            )

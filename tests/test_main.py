@@ -384,3 +384,34 @@ def test_module_entry_point_invokes_main(monkeypatch: pytest.MonkeyPatch) -> Non
     runpy.run_path(str(Path(main_module.__file__)), run_name="__main__")
 
     assert calls == ["launch", "application-run"]
+
+def test_capture_live_terminal_rejects_unvalidated_desktop_geometry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeWindowManager:
+        def find_mt5_window(self, title: str) -> object:
+            return object()
+
+    class FakeWindowFocus:
+        def activate(self, window: object) -> bool:
+            return True
+
+        def is_active(self, window: object) -> bool:
+            return True
+
+    class FakeScreenCapture:
+        desktop_state = None
+
+        def __init__(self, output_dir: Path) -> None:
+            pass
+
+        def capture_window(self, window: object) -> Path:
+            return Path("capture.png")
+
+    monkeypatch.setattr(main_module, "WindowManager", FakeWindowManager)
+    monkeypatch.setattr(main_module, "WindowFocus", FakeWindowFocus)
+    monkeypatch.setattr(main_module, "ScreenCapture", FakeScreenCapture)
+    monkeypatch.setattr(main_module.time, "sleep", lambda seconds: None)
+
+    with pytest.raises(SystemExit, match="Desktop geometry could not be validated"):
+        main_module._capture_live_terminal("MetaTrader 5", Path("screenshots"))

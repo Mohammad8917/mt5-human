@@ -25,6 +25,7 @@ class WindowInfo:
     width: int
     height: int
     dpi_scale: float = 1.0
+    window_handle: int | None = None
 
 
 class WindowManager:
@@ -81,4 +82,5 @@ class WindowManager:
             width=width,
             height=height,
             dpi_scale=dpi_scale,
+            window_handle=(int(window._hWnd) if getattr(window, "_hWnd", None) is not None else None),
         )

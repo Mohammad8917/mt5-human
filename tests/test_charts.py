@@ -35,6 +35,7 @@ def test_extract_symbol(reader: ChartReader) -> None:
 
 def test_extract_timeframe(reader: ChartReader) -> None:
     result = reader.read_chart(make_ocr("M15"))
+    assert result.data["symbol"] is None
     assert result.data["timeframe"] == "M15"
     assert result.data["all_timeframes"] == ["M15"]
 
@@ -75,6 +76,10 @@ def test_observation_source(reader: ChartReader) -> None:
         ("GER40", "GER40"),
         ("eurusd", "EURUSD"),
         ("(EURUSD)", "EURUSD"),
+        ("EURUSDm", "EURUSDM"),
+        ("US30", "US30"),
+        ("NAS100", "NAS100"),
+        ("SPX500", "SPX500"),
     ],
 )
 def test_symbol_formats(reader: ChartReader, text: str, expected: str) -> None:
@@ -90,7 +95,19 @@ def test_market_pair_is_preferred_over_broker_window_labels(
     )
 
     assert result.data["symbol"] == "XAUUSD"
+    assert result.data["all_symbols"] == ["XAUUSD"]
     assert result.data["timeframe"] == "M5"
+
+
+def test_broker_window_labels_are_not_reported_as_market_symbols(
+    reader: ChartReader,
+) -> None:
+    result = reader.read_chart(
+        make_ocr("Metagold-Server Demo Account Hedge")
+    )
+
+    assert result.data["symbol"] is None
+    assert result.data["all_symbols"] == []
 
 
 @pytest.mark.parametrize(
@@ -130,6 +147,7 @@ def test_rejects_non_observation_input(reader: ChartReader) -> None:
     with pytest.raises(TypeError, match="must be an Observation"):
         reader.read_chart("EURUSD M15")  # type: ignore[arg-type]
 
+
 def test_accepts_single_string_text_payload(reader: ChartReader) -> None:
     source = Observation(
         source="ocr:test",
@@ -149,4 +167,3 @@ def test_deduplicates_repeated_timeframe_matches(reader: ChartReader) -> None:
 
     assert result.data["timeframe"] == "M15"
     assert result.data["all_timeframes"] == ["M15"]
-

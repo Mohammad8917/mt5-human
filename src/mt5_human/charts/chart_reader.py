@@ -13,7 +13,8 @@ from mt5_human.contracts.observations import Observation
 
 logger = logging.getLogger(__name__)
 
-_SYMBOL_PATTERN = re.compile(r"(?<![A-Z0-9])[A-Z]{3,6}[A-Z0-9]*(?![A-Z0-9])")
+_SYMBOL_PATTERN = re.compile(r"(?<![A-Z0-9])[A-Z]{2,6}[A-Z0-9]*(?![A-Z0-9])")
+_INDEX_SYMBOL_PATTERN = re.compile(r"[A-Z]{2,5}\\d{1,3}[A-Z]{0,2}")
 _TIMEFRAME_PATTERN = re.compile(
     r"(?<![A-Z0-9])(?:M1|M5|M15|M30|H1|H4|D1|W1|MN)(?![A-Z0-9])",
     re.IGNORECASE,
@@ -41,13 +42,25 @@ class ChartReader:
     """Extract chart symbol and timeframe from text produced by OCR."""
 
     @staticmethod
+    def _is_supported_symbol(symbol: str) -> bool:
+        """Accept known market-code pairs and compact alphanumeric index symbols."""
+        base = symbol[:6]
+        is_market_pair = (
+            len(symbol) >= 6
+            and base[:3] in _MARKET_CODES
+            and base[3:6] in _MARKET_CODES
+        )
+        return is_market_pair or bool(_INDEX_SYMBOL_PATTERN.fullmatch(symbol))
+
+    @staticmethod
     def _select_symbol(symbols: list[str]) -> str | None:
-        """Prefer recognized currency, crypto, and metal pairs over window labels."""
+        """Prefer recognized currency, crypto, and metal pairs over index symbols."""
         for symbol in symbols:
+            base = symbol[:6]
             if (
-                len(symbol) == 6
-                and symbol[:3] in _MARKET_CODES
-                and symbol[3:] in _MARKET_CODES
+                len(symbol) >= 6
+                and base[:3] in _MARKET_CODES
+                and base[3:6] in _MARKET_CODES
             ):
                 return symbol
         return symbols[0] if symbols else None
@@ -73,7 +86,11 @@ class ChartReader:
             normalized = text.upper()
 
             for match in _SYMBOL_PATTERN.findall(normalized):
-                if match not in _SYMBOL_BLACKLIST and match not in all_symbols:
+                if (
+                    match not in _SYMBOL_BLACKLIST
+                    and match not in all_symbols
+                    and self._is_supported_symbol(match)
+                ):
                     all_symbols.append(match)
 
             for match in _TIMEFRAME_PATTERN.findall(normalized):

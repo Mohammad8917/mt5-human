@@ -23,8 +23,8 @@ class TerminalLauncher:
         """Store the path to the MT5 terminal executable."""
         self._executable_path = executable_path
 
-    def is_running(self) -> bool:
-        """Return whether the Windows MT5 terminal process is running."""
+    def _running_status(self) -> bool | None:
+        """Return True/False for process state, or None when it cannot be checked."""
         try:
             result = subprocess.run(
                 ["tasklist", "/FI", "IMAGENAME eq terminal64.exe", "/NH"],
@@ -34,17 +34,24 @@ class TerminalLauncher:
             )
         except OSError:
             logger.exception("Unable to check whether the MT5 terminal is running")
-            return False
+            return None
 
         if result.returncode != 0:
             logger.error("MT5 process check failed: %s", result.stderr.strip())
-            return False
+            return None
 
         return "terminal64.exe" in result.stdout.lower()
 
+    def is_running(self) -> bool:
+        """Return whether the Windows MT5 terminal process is running."""
+        return self._running_status() is True
+
     def launch(self) -> bool:
         """Start MT5 if needed; return whether it is running or was started."""
-        if self.is_running():
+        running = self._running_status()
+        if running is None:
+            return False
+        if running:
             logger.info("MT5 terminal is already running")
             return True
 

@@ -15,11 +15,14 @@ from mt5_human.desktop.desktop_state import DesktopState
 from mt5_human.desktop.screen_capture import ScreenCapture
 from mt5_human.desktop.terminal_launcher import TerminalLauncher
 from mt5_human.desktop.window_focus import WindowFocus
-from mt5_human.desktop.window_manager import WindowInfo, WindowManager
+from mt5_human.desktop.window_manager import (
+    DEFAULT_TERMINAL_PATH,
+    WindowInfo,
+    WindowManager,
+)
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_TERMINAL_PATH = Path(r"C:\Program Files\MetaTrader 5\terminal64.exe")
 DEFAULT_WINDOW_TITLE = "MetaTrader 5"
 DEFAULT_SCREENSHOT_DIRECTORY = Path("data/screenshots")
 WINDOW_START_TIMEOUT_SECONDS = 30.0
@@ -67,6 +70,8 @@ def _capture_live_terminal(
             "MT5 window identity changed before screenshot capture; refusing capture"
         )
     window = refreshed_window
+    if not focus.is_active(window):
+        raise SystemExit("MT5 window lost foreground before screenshot capture")
 
     capture = ScreenCapture(screenshot_directory)
     image_path = capture.capture_window(window)

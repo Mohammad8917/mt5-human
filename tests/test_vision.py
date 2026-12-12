@@ -13,6 +13,8 @@ from PIL import Image, ImageDraw, ImageFont
 from pytesseract.pytesseract import TesseractNotFoundError
 
 from mt5_human.contracts.observations import Observation
+from mt5_human.desktop.window_manager import WindowInfo
+from mt5_human.vision.coordinate_mapper import CoordinateMapper
 from mt5_human.vision.image_preprocessor import ImagePreprocessor
 from mt5_human.vision.text_recognition import TextRecognition
 
@@ -332,9 +334,6 @@ def test_preprocessor_accepts_image_path(tmp_path: Path) -> None:
 
 def test_screen_to_image() -> None:
     """Screen points are translated to coordinates relative to the window."""
-    from mt5_human.desktop.window_manager import WindowInfo
-    from mt5_human.vision.coordinate_mapper import CoordinateMapper
-
     window = WindowInfo(
         title="MetaTrader 5",
         left=100,
@@ -348,9 +347,6 @@ def test_screen_to_image() -> None:
 
 def test_image_to_screen() -> None:
     """Window-relative image points are translated to screen coordinates."""
-    from mt5_human.desktop.window_manager import WindowInfo
-    from mt5_human.vision.coordinate_mapper import CoordinateMapper
-
     window = WindowInfo(
         title="MetaTrader 5",
         left=100,
@@ -364,9 +360,6 @@ def test_image_to_screen() -> None:
 
 def test_coordinate_mapper_round_trip() -> None:
     """Mapping to image space and back preserves the original screen point."""
-    from mt5_human.desktop.window_manager import WindowInfo
-    from mt5_human.vision.coordinate_mapper import CoordinateMapper
-
     window = WindowInfo(
         title="MetaTrader 5",
         left=100,
@@ -384,6 +377,4 @@ def test_coordinate_mapper_round_trip() -> None:
 
 def test_coordinate_mapper_init() -> None:
     """The coordinate mapper can be constructed without configuration."""
-    from mt5_human.vision.coordinate_mapper import CoordinateMapper
-
     assert isinstance(CoordinateMapper(), CoordinateMapper)

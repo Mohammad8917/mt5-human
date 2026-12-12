@@ -102,6 +102,13 @@ def test_load_rejects_blank_required_app_fields(
         ("name: mt5-human\n  version: []\n", "app.version"),
     ],
 )
+def test_load_rejects_missing_app_section(tmp_path: Path) -> None:
+    config_path = write_config(tmp_path, "environment: development\n")
+
+    with pytest.raises(ValueError, match="configuration section 'app' is missing"):
+        Configuration(str(config_path)).load()
+
+
 def test_load_rejects_non_string_required_app_fields(
     tmp_path: Path, app_fields: str, invalid_field: str
 ) -> None:

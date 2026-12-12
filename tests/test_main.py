@@ -61,7 +61,7 @@ def test_main_starts_mt5_and_processes_capture_before_exit(
                 }
             }
 
-        def run(self, captured_image: Path) -> AnalysisReport:
+        def run(self, captured_image: Path, window_info: object | None = None) -> AnalysisReport:
             calls.append(f"application:{captured_image}")
             return AnalysisReport(
                 observations=(Observation(source="test"),),
@@ -299,7 +299,6 @@ def test_capture_live_terminal_polls_until_window_appears_or_timeout(
     class FakeWindowManager:
         def find_mt5_window(self, title: str) -> None:
             calls.append("find")
-            return None
 
     monkeypatch.setattr(main_module, "WindowManager", FakeWindowManager)
     monkeypatch.setattr(main_module, "WINDOW_START_TIMEOUT_SECONDS", 1.0)
@@ -328,7 +327,7 @@ def test_module_entry_point_invokes_main(monkeypatch: pytest.MonkeyPatch) -> Non
         def __init__(self) -> None:
             self.config = {"desktop": {}}
 
-        def run(self, image_path: Path) -> AnalysisReport:
+        def run(self, image_path: Path, window_info: object | None = None) -> AnalysisReport:
             calls.append("application-run")
             return AnalysisReport(
                 observations=(Observation(source="entry-point-test"),),

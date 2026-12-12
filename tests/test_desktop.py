@@ -227,6 +227,7 @@ def test_to_dict_with_window_info() -> None:
         "top": 20,
         "width": 1280,
         "height": 720,
+        "dpi_scale": 1.0,
     }
 
 

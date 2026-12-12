@@ -136,6 +136,45 @@ def test_confidence_threshold_filters(
     assert result.confidence == pytest.approx(0.9)
 
 
+def test_ocr_retries_raw_line_segmentation_when_first_pass_is_empty(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An empty page-segmentation pass retries using raw-line segmentation."""
+    image_path = tmp_path / "fallback.png"
+    Image.new("RGB", (100, 50), "white").save(image_path)
+    configs: list[str] = []
+
+    def fake_image_to_data(
+        image: Image.Image,
+        *,
+        lang: str,
+        config: str,
+        output_type: object,
+    ) -> dict[str, list[str]]:
+        del image, lang, output_type
+        configs.append(config)
+        if config.endswith("--psm 6"):
+            return {"text": [], "conf": []}
+        return {"text": ["فارسی"], "conf": ["85"]}
+
+    monkeypatch.setattr(
+        "mt5_human.vision.text_recognition.pytesseract.image_to_data",
+        fake_image_to_data,
+    )
+
+    result = TextRecognition().extract_text(
+        image_path,
+        confidence_threshold=0.1,
+        lang="fas",
+    )
+
+    assert configs == ["--oem 1 --psm 6", "--oem 1 --psm 13"]
+    assert result.data["texts"] == ["فارسی"]
+    assert result.data["raw_count"] == 1
+    assert result.confidence == pytest.approx(0.85)
+
+
 def test_observation_source_set(tmp_path: Path) -> None:
     """The observation source identifies the OCR image filename."""
     image_path = tmp_path / "terminal.png"

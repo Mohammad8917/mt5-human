@@ -85,12 +85,11 @@ class Application:
         window_info: WindowInfo | None = None,
     ) -> AnalysisReport:
         """Analyze a captured MT5 image and render read-only operational reports."""
-        if self.lifecycle.get_state() is LifecycleState.RUNNING:
+        if not self.lifecycle.start_exclusive():
             raise RuntimeError("An application observation run is already active")
 
         logging.basicConfig(level=logging.INFO)
         path = Path(image_path)
-        self.lifecycle.start()
         self.event_bus.publish("application.started", {"image_path": str(path)})
 
         try:

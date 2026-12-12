@@ -10,8 +10,8 @@ from pathlib import Path
 import pytest
 
 from mt5_human import main as main_module
-from mt5_human.intelligence.reasoning.analysis_report import AnalysisReport
 from mt5_human.contracts.observations import Observation
+from mt5_human.intelligence.reasoning.analysis_report import AnalysisReport
 
 
 def test_main_starts_mt5_and_processes_capture_before_exit(
@@ -22,6 +22,9 @@ def test_main_starts_mt5_and_processes_capture_before_exit(
     image_path = Path("live-test.png")
 
     class FakeLauncher:
+        def __init__(self, executable_path: Path) -> None:
+            calls.append(f"launcher:{executable_path}")
+
         def launch(self) -> bool:
             calls.append("terminal")
             return True
@@ -41,11 +44,23 @@ def test_main_starts_mt5_and_processes_capture_before_exit(
             return True
 
     class FakeScreenCapture:
+        def __init__(self, output_dir: Path) -> None:
+            calls.append(f"output:{output_dir}")
+
         def capture_window(self, window: object) -> Path:
             calls.append("capture")
             return image_path
 
     class FakeApplication:
+        def __init__(self) -> None:
+            self.config = {
+                "desktop": {
+                    "terminal_executable": str(main_module.DEFAULT_TERMINAL_PATH),
+                    "window_title": "Metagold-Server",
+                    "screenshot_directory": "data/screenshots",
+                }
+            }
+
         def run(self, captured_image: Path) -> AnalysisReport:
             calls.append(f"application:{captured_image}")
             return AnalysisReport(
@@ -62,7 +77,9 @@ def test_main_starts_mt5_and_processes_capture_before_exit(
 
     main_module.main()
 
-    assert calls[0] == "terminal"
+    assert calls[0].startswith("launcher:")
+    assert "terminal" in calls
+    assert "find:Metagold-Server" in calls
     assert "activate" in calls
     assert "active" in calls
     assert "capture" in calls
@@ -75,12 +92,15 @@ def test_main_stops_when_mt5_cannot_be_started(
     """The application does not start when terminal startup fails."""
 
     class FakeLauncher:
+        def __init__(self, executable_path: Path) -> None:
+            pass
+
         def launch(self) -> bool:
             return False
 
     class FakeApplication:
         def __init__(self) -> None:
-            pytest.fail("Application must not be constructed")
+            self.config = {"desktop": {}}
 
     monkeypatch.setattr(main_module, "TerminalLauncher", FakeLauncher)
     monkeypatch.setattr(main_module, "Application", FakeApplication)
@@ -95,6 +115,9 @@ def test_main_stops_when_mt5_window_is_not_found(
     """The live flow fails closed when no MT5 window appears."""
 
     class FakeLauncher:
+        def __init__(self, executable_path: Path) -> None:
+            pass
+
         def launch(self) -> bool:
             return True
 
@@ -102,7 +125,12 @@ def test_main_stops_when_mt5_window_is_not_found(
         def find_mt5_window(self, title: str) -> None:
             return None
 
+    class FakeApplication:
+        def __init__(self) -> None:
+            self.config = {"desktop": {"window_title": "Metagold-Server"}}
+
     monkeypatch.setattr(main_module, "TerminalLauncher", FakeLauncher)
+    monkeypatch.setattr(main_module, "Application", FakeApplication)
     monkeypatch.setattr(main_module, "WindowManager", FakeWindowManager)
     monkeypatch.setattr(main_module, "WINDOW_START_TIMEOUT_SECONDS", 0.0)
     monkeypatch.setattr(main_module.time, "monotonic", lambda: 0.0)

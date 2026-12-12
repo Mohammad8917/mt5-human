@@ -192,14 +192,14 @@ class WindowManager:
         verified: list[tuple[Any, int]] = []
         for candidate in windows:
             hwnd = getattr(candidate, "_hWnd", None)
-            if not isinstance(hwnd, int) or hwnd <= 0:
+            if isinstance(hwnd, bool) or not isinstance(hwnd, int) or hwnd <= 0:
                 raise RuntimeError(
                     "Cannot verify MT5 window identity: native window handle is unavailable"
                 )
             try:
                 process_id = self._window_process_id(hwnd)
                 executable_path = self._process_executable_path(process_id)
-            except (OSError, RuntimeError) as error:
+            except Exception as error:
                 logger.exception("Unable to verify an MT5 window candidate")
                 raise RuntimeError(
                     "Cannot verify MT5 window identity; refusing title-only selection"

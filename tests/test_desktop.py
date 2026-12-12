@@ -228,6 +228,7 @@ def test_to_dict_with_window_info() -> None:
         "width": 1280,
         "height": 720,
         "dpi_scale": 1.0,
+        "window_handle": None,
     }
 
 
@@ -236,6 +237,20 @@ def test_to_dict_without_window_info() -> None:
     state = DesktopState(screen_width=1920, screen_height=1080)
 
     assert state.to_dict()["window_info"] is None
+
+
+def test_is_active_matches_native_window_handle(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A reused title cannot make a different native window appear active."""
+    active = SimpleNamespace(title="MetaTrader 5", _hWnd=200)
+    monkeypatch.setitem(
+        sys.modules,
+        "pygetwindow",
+        SimpleNamespace(getActiveWindow=lambda: active),
+    )
+
+    assert not WindowFocus().is_active(
+        WindowInfo("MetaTrader 5", 10, 20, 1280, 720, window_handle=100)
+    )
 
 
 def test_is_active_returns_true_when_active(monkeypatch: pytest.MonkeyPatch) -> None:

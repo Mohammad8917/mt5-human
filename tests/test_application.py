@@ -133,6 +133,21 @@ def test_application_requires_lifecycle_and_state_manager_to_share_state(
         )
 
 
+def test_application_rejects_a_second_concurrent_run(tmp_path: Path) -> None:
+    class FakePipeline:
+        def process(self, image_path: Path) -> AnalysisReport:
+            raise AssertionError("pipeline must not run while another run is active")
+
+    app = Application(
+        config_path=str(write_config(tmp_path)),
+        pipeline=FakePipeline(),  # type: ignore[arg-type]
+    )
+    assert app.lifecycle.start_exclusive() is True
+
+    with pytest.raises(RuntimeError, match="already active"):
+        app.run(tmp_path / "capture.png")
+
+
 def test_application_initializes_default_collaborators(tmp_path: Path) -> None:
     app = Application(config_path=str(write_config(tmp_path)))
 
@@ -141,3 +156,6 @@ def test_application_initializes_default_collaborators(tmp_path: Path) -> None:
     assert app.state_manager is not None
     assert app.event_bus is not None
     assert app.lifecycle is not None
+    assert app.interaction_guard is not None
+    assert app.analysis_panel is not None
+    assert app.terminal_panel is not None

@@ -32,4 +32,3 @@ class DesktopState:
             ),
             "timestamp": self.timestamp.isoformat(),
         }
-}

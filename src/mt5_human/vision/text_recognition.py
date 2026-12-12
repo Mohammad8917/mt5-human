@@ -17,8 +17,13 @@ from pytesseract.pytesseract import (  # type: ignore[import-untyped]
 )
 
 from mt5_human.contracts.observations import Observation
+from mt5_human.vision.image_preprocessor import ImagePreprocessor
 
 logger = logging.getLogger(__name__)
+
+
+class OCRExecutionError(RuntimeError):
+    """Raised when the OCR engine cannot complete a recognition request."""
 
 
 class TextRecognition:
@@ -33,6 +38,7 @@ class TextRecognition:
         self.tesseract_cmd = (
             str(Path(tesseract_cmd)) if tesseract_cmd is not None else None
         )
+        self._preprocessor = ImagePreprocessor()
         if self.tesseract_cmd is not None:
             pytesseract.pytesseract.tesseract_cmd = self.tesseract_cmd
 
@@ -71,6 +77,11 @@ class TextRecognition:
                     confidence=0.0,
                     data={"texts": [], "raw_count": 0},
                 )
+
+            # Keep original evidence untouched; preprocess only the in-memory OCR image.
+            image = self._preprocessor.enhance_contrast(
+                self._preprocessor.to_grayscale(image)
+            )
 
             # PSM 6 is suitable for normal multi-line terminal regions.
             # Some single-line RTL text (notably Persian) is not segmented
@@ -126,14 +137,13 @@ class TextRecognition:
                 confidence=confidence,
                 data={"texts": texts, "raw_count": raw_count},
             )
-        except (
-            OSError,
-            ValueError,
-            TypeError,
-            TesseractError,
-            TesseractNotFoundError,
-        ) as error:
-            logger.error("OCR failed for %s: %s", path, error)
+        except (TesseractError, TesseractNotFoundError) as error:
+            logger.exception("OCR engine failed for %s", path)
+            raise OCRExecutionError(
+                f"OCR engine could not process image: {path.name}"
+            ) from error
+        except (OSError, ValueError, TypeError) as error:
+            logger.error("Unable to prepare OCR input %s: %s", path, error)
             return Observation(
                 source=source,
                 confidence=0.0,

@@ -19,10 +19,38 @@ _TIMEFRAME_PATTERN = re.compile(
     re.IGNORECASE,
 )
 _SYMBOL_BLACKLIST = frozenset({"MT5", "THE"})
+_MARKET_CODES = frozenset(
+    {
+        "AUD",
+        "BTC",
+        "CAD",
+        "CHF",
+        "ETH",
+        "EUR",
+        "GBP",
+        "JPY",
+        "NZD",
+        "USD",
+        "XAG",
+        "XAU",
+    }
+)
 
 
 class ChartReader:
     """Extract chart symbol and timeframe from text produced by OCR."""
+
+    @staticmethod
+    def _select_symbol(symbols: list[str]) -> str | None:
+        """Prefer recognized currency, crypto, and metal pairs over window labels."""
+        for symbol in symbols:
+            if (
+                len(symbol) == 6
+                and symbol[:3] in _MARKET_CODES
+                and symbol[3:] in _MARKET_CODES
+            ):
+                return symbol
+        return symbols[0] if symbols else None
 
     def read_chart(self, ocr_observation: Observation) -> Observation:
         """Return chart metadata while preserving the input observation context."""
@@ -58,7 +86,7 @@ class ChartReader:
             timestamp=ocr_observation.timestamp,
             confidence=ocr_observation.confidence,
             data={
-                "symbol": all_symbols[0] if all_symbols else None,
+                "symbol": self._select_symbol(all_symbols),
                 "timeframe": all_timeframes[0] if all_timeframes else None,
                 "all_symbols": all_symbols,
                 "all_timeframes": all_timeframes,

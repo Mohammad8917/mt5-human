@@ -14,8 +14,8 @@ from mt5_human.core.event_bus import EventBus
 from mt5_human.core.lifecycle import Lifecycle
 from mt5_human.core.observation_pipeline import ObservationPipeline
 from mt5_human.core.state_manager import AppState, StateManager
-from mt5_human.interface.dashboard import Dashboard
 from mt5_human.intelligence.reasoning.analysis_report import AnalysisReport
+from mt5_human.interface.dashboard import Dashboard
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +36,7 @@ class Application:
         self.config: dict[str, Any] = Configuration(config_path).load()
         ocr_settings = self.config.get("ocr", {})
         if not isinstance(ocr_settings, dict):
-            raise ValueError("Configuration section 'ocr' must be a mapping")
+            raise TypeError("Configuration section 'ocr' must be a mapping")
 
         language = ocr_settings.get("languages", "fas+eng")
         threshold = ocr_settings.get("confidence_threshold", 0.5)

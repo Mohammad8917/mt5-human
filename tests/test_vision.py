@@ -380,6 +380,23 @@ def test_coordinate_mapper_init() -> None:
     assert isinstance(CoordinateMapper(), CoordinateMapper)
 
 
+def test_coordinate_mapper_scales_between_window_and_image_dimensions() -> None:
+    """Different screenshot dimensions are mapped proportionally."""
+    window = WindowInfo("MetaTrader 5", 100, 200, 1600, 900, dpi_scale=1.5)
+    mapper = CoordinateMapper()
+
+    assert mapper.screen_to_image(900, 650, window, image_size=(800, 450)) == (400, 225)
+    assert mapper.image_to_screen(400, 225, window, image_size=(800, 450)) == (900, 650)
+
+
+def test_coordinate_mapper_rejects_invalid_image_dimensions() -> None:
+    """Zero-sized screenshot dimensions cannot be used for coordinate mapping."""
+    window = WindowInfo("MetaTrader 5", 100, 200, 800, 600)
+
+    with pytest.raises(ValueError, match="image dimensions must be positive"):
+        CoordinateMapper().screen_to_image(100, 200, window, image_size=(0, 600))
+
+
 
 def test_ocr_preprocesses_image_before_calling_tesseract(
     tmp_path: Path,

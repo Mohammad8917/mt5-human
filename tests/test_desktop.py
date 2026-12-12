@@ -654,3 +654,162 @@ def test_desktop_state_rejects_non_numeric_dpi_scale(value: object) -> None:
 def test_desktop_state_rejects_non_positive_or_non_finite_dpi(value: float) -> None:
     with pytest.raises(ValueError, match="dpi_scale must be a positive finite number"):
         DesktopState(screen_width=1920, screen_height=1080, dpi_scale=value)
+
+def test_desktop_state_rejects_timezone_with_undefined_offset() -> None:
+    from datetime import tzinfo
+
+    class UndefinedOffset(tzinfo):
+        def utcoffset(self, dt: datetime | None):
+            return None
+
+        def dst(self, dt: datetime | None):
+            return None
+
+    timestamp = datetime(2026, 1, 1, tzinfo=UndefinedOffset())
+
+    with pytest.raises(ValueError, match="timezone-aware"):
+        DesktopState(
+            screen_width=1920,
+            screen_height=1080,
+            timestamp=timestamp,
+        )
+
+
+@pytest.mark.parametrize(
+    "window",
+    [
+        WindowInfo("MT5", 0, 0, 0, 600),
+        WindowInfo("MT5", 0, 0, 800, 0),
+        WindowInfo("MT5", -1, 0, 800, 600),
+        WindowInfo("MT5", 0, -1, 800, 600),
+        WindowInfo("MT5", 1500, 0, 800, 600),
+        WindowInfo("MT5", 0, 900, 800, 600),
+    ],
+)
+def test_desktop_state_rejects_each_out_of_bounds_window_edge(
+    window: WindowInfo,
+) -> None:
+    state = DesktopState(1920, 1080)
+
+    assert not state.contains_window(window)
+
+
+def test_non_windows_dpi_awareness_is_a_noop(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    from mt5_human.desktop import window_manager as window_manager_module
+
+    monkeypatch.setattr(
+        window_manager_module,
+        "sys",
+        SimpleNamespace(platform="linux"),
+    )
+
+    WindowManager._enable_per_monitor_dpi_awareness()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="native DPI APIs require Windows")
+def test_dpi_awareness_rejects_when_host_query_apis_are_unavailable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from mt5_human.desktop import window_manager as window_manager_module
+
+    fake_user32 = SimpleNamespace(SetProcessDpiAwarenessContext=lambda context: 0)
+    monkeypatch.setattr(
+        window_manager_module.ctypes,
+        "windll",
+        SimpleNamespace(user32=fake_user32),
+        raising=False,
+    )
+
+    with pytest.raises(RuntimeError, match="Per-monitor DPI awareness is required"):
+        WindowManager._enable_per_monitor_dpi_awareness()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="native DPI APIs require Windows")
+def test_dpi_awareness_wraps_native_os_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from mt5_human.desktop import window_manager as window_manager_module
+
+    def fail_to_set_awareness(context: object) -> int:
+        raise OSError("native DPI API unavailable")
+
+    fake_user32 = SimpleNamespace(
+        SetProcessDpiAwarenessContext=fail_to_set_awareness,
+    )
+    monkeypatch.setattr(
+        window_manager_module.ctypes,
+        "windll",
+        SimpleNamespace(user32=fake_user32),
+        raising=False,
+    )
+
+    with pytest.raises(RuntimeError, match="Unable to establish per-monitor DPI awareness"):
+        WindowManager._enable_per_monitor_dpi_awareness()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="native DPI APIs require Windows")
+def test_native_window_geometry_fails_when_get_window_rect_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from mt5_human.desktop import window_manager as window_manager_module
+
+    fake_user32 = SimpleNamespace(
+        SetProcessDpiAwarenessContext=lambda context: 1,
+        GetWindowRect=lambda handle, pointer: 0,
+    )
+    monkeypatch.setattr(
+        window_manager_module.ctypes,
+        "windll",
+        SimpleNamespace(user32=fake_user32),
+        raising=False,
+    )
+    window = SimpleNamespace(title="MetaTrader 5", _hWnd=321)
+    monkeypatch.setitem(
+        sys.modules,
+        "pygetwindow",
+        SimpleNamespace(getWindowsWithTitle=lambda title: [window]),
+    )
+
+    with pytest.raises(OSError, match="GetWindowRect failed"):
+        WindowManager().find_mt5_window()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="native DPI APIs require Windows")
+def test_native_window_geometry_defaults_to_96_dpi_when_api_is_unavailable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from ctypes import wintypes
+
+    from mt5_human.desktop import window_manager as window_manager_module
+
+    class FakeUser32:
+        def SetProcessDpiAwarenessContext(self, context: object) -> int:
+            return 1
+
+        def GetWindowRect(self, handle: object, pointer: object) -> int:
+            rect = ctypes.cast(pointer, ctypes.POINTER(wintypes.RECT)).contents
+            rect.left = 10
+            rect.top = 20
+            rect.right = 810
+            rect.bottom = 620
+            return 1
+
+    monkeypatch.setattr(
+        window_manager_module.ctypes,
+        "windll",
+        SimpleNamespace(user32=FakeUser32()),
+        raising=False,
+    )
+    window = SimpleNamespace(title="MetaTrader 5", _hWnd=321)
+    monkeypatch.setitem(
+        sys.modules,
+        "pygetwindow",
+        SimpleNamespace(getWindowsWithTitle=lambda title: [window]),
+    )
+
+    result = WindowManager().find_mt5_window()
+
+    assert result is not None
+    assert result.dpi_scale == 1.0

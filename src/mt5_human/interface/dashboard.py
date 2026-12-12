@@ -46,8 +46,12 @@ class Dashboard:
 
     def show_observations(self, limit: int = 10) -> None:
         """Delegate detailed observation output to the terminal panel."""
-        TerminalPanel(self._observation_repository).show_recent_observations(limit)
+        TerminalPanel(self._observation_repository).show_recent_observations(
+            limit, empty_message="No observations available."
+        )
 
     def show_reports(self, limit: int = 10) -> None:
         """Delegate detailed report output to the analysis panel."""
-        AnalysisPanel(self._analysis_repository).show_recent_reports(limit)
+        AnalysisPanel(self._analysis_repository).show_recent_reports(
+            limit, empty_message="No analysis reports available."
+        )

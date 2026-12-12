@@ -1253,3 +1253,74 @@ def test_native_window_geometry_defaults_to_96_dpi_when_api_is_unavailable(
 
     assert result is not None
     assert result.dpi_scale == 1.0
+
+
+def test_activate_rejects_ambiguous_verified_windows(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Activation refuses to choose when multiple windows share the verified identity."""
+    calls: list[str] = []
+    first = SimpleNamespace(
+        title="MetaTrader 5",
+        _hWnd=321,
+        maximize=lambda: calls.append("first-maximize"),
+        activate=lambda: calls.append("first-activate"),
+    )
+    second = SimpleNamespace(
+        title="MetaTrader 5",
+        _hWnd=321,
+        maximize=lambda: calls.append("second-maximize"),
+        activate=lambda: calls.append("second-activate"),
+    )
+    monkeypatch.setattr(
+        WindowManager,
+        "_window_process_id",
+        staticmethod(lambda handle: 456),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "pygetwindow",
+        SimpleNamespace(getWindowsWithTitle=lambda title: [first, second]),
+    )
+
+    with caplog.at_level(logging.ERROR):
+        result = WindowFocus().activate(
+            WindowInfo(
+                "MetaTrader 5",
+                10,
+                20,
+                1280,
+                720,
+                window_handle=321,
+                process_id=456,
+            )
+        )
+
+    assert result is False
+    assert calls == []
+    assert "Expected one verified MT5 window for activation; found 2" in caplog.text
+
+
+def test_physical_geometry_uses_window_coordinates_outside_windows(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Non-Windows geometry uses the desktop library's coordinates unchanged."""
+    from mt5_human.desktop import window_manager as module
+
+    monkeypatch.setattr(module.sys, "platform", "linux")
+    window = SimpleNamespace(
+        _hWnd=321,
+        left=-1920,
+        top=40,
+        width=1280,
+        height=720,
+    )
+
+    assert WindowManager._physical_geometry(window) == (
+        -1920,
+        40,
+        1280,
+        720,
+        1.0,
+    )

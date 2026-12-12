@@ -139,6 +139,30 @@ def test_application_rejects_invalid_configuration(tmp_path: Path) -> None:
         Application(config_path=str(config_path))
 
 
+@pytest.mark.parametrize(
+    ("safety_yaml", "message"),
+    [
+        ("automated_order_execution: true", "must remain disabled"),
+        ("human_confirmation_required: false", "must remain required"),
+    ],
+)
+def test_application_rejects_unsafe_trading_configuration(
+    tmp_path: Path,
+    safety_yaml: str,
+    message: str,
+) -> None:
+    config_path = tmp_path / "unsafe.yaml"
+    config_path.write_text(
+        "app:\\n  name: mt5-human\\n  version: '1.00'\\nsafety:\\n  "
+        + safety_yaml
+        + "\\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match=message):
+        Application(config_path=str(config_path))
+
+
 def test_application_rejects_non_mapping_ocr_configuration(
     tmp_path: Path,
 ) -> None:

@@ -375,6 +375,34 @@ def test_coordinate_mapper_round_trip() -> None:
     assert mapper.image_to_screen(*image_point, window) == screen_point
 
 
+def test_coordinate_mapper_rejects_points_outside_window_and_image() -> None:
+    """Coordinate conversion cannot silently produce invalid pixel positions."""
+    window = WindowInfo("MetaTrader 5", 100, 200, 800, 600)
+    mapper = CoordinateMapper()
+
+    with pytest.raises(ValueError, match="screen_x is outside"):
+        mapper.screen_to_image(900, 200, window)
+    with pytest.raises(ValueError, match="image_y is outside"):
+        mapper.image_to_screen(10, 600, window)
+
+
+def test_coordinate_mapper_rejects_boolean_coordinates() -> None:
+    """Boolean values are not accepted as integer pixel coordinates."""
+    window = WindowInfo("MetaTrader 5", 100, 200, 800, 600)
+
+    with pytest.raises(TypeError, match="screen_x must be an integer"):
+        CoordinateMapper().screen_to_image(True, 200, window)
+
+
+def test_coordinate_mapper_clamps_scaled_last_pixel() -> None:
+    """Rounding at a scaled edge never returns an index past the image."""
+    window = WindowInfo("MetaTrader 5", 0, 0, 800, 600)
+
+    assert CoordinateMapper().screen_to_image(
+        799, 599, window, image_size=(400, 300)
+    ) == (399, 299)
+
+
 def test_coordinate_mapper_init() -> None:
     """The coordinate mapper can be constructed without configuration."""
     assert isinstance(CoordinateMapper(), CoordinateMapper)

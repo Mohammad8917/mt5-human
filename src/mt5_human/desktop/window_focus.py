@@ -58,8 +58,11 @@ class WindowFocus:
                 for candidate in windows
                 if self._matches(candidate, window)
             ]
+            if not matches:
+                logger.warning("MT5 window not found for activation: %s", window.title)
+                return False
             if len(matches) != 1:
-                logger.warning(
+                logger.error(
                     "Expected one verified MT5 window for activation; found %d",
                     len(matches),
                 )

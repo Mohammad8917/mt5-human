@@ -64,7 +64,7 @@ def test_show_observations(capsys) -> None:
     dashboard.show_observations()
 
     output = capsys.readouterr().out
-    assert "Observations (1):" in output
+    assert "Recent observations (1):" in output
     assert "source=ocr" in output
     assert "confidence=0.95" in output
     assert "EURUSD" in output
@@ -84,7 +84,7 @@ def test_show_reports(capsys) -> None:
     dashboard.show_reports()
 
     output = capsys.readouterr().out
-    assert "Analysis reports (1):" in output
+    assert "Recent analysis reports (1):" in output
     assert "ساختار بازار صعودی است" in output
     assert "observations=1" in output
 

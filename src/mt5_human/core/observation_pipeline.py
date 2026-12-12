@@ -29,8 +29,19 @@ class ObservationPipeline:
         observation_repository: ObservationRepository | None = None,
         screenshot_repository: ScreenshotRepository | None = None,
         analysis_repository: AnalysisRepository | None = None,
+        ocr_language: str = "fas+eng",
+        confidence_threshold: float = 0.5,
     ) -> None:
-        """Accept replaceable collaborators while providing production defaults."""
+        """Accept replaceable collaborators and validated OCR settings."""
+        if not isinstance(ocr_language, str) or not ocr_language.strip():
+            raise ValueError("ocr_language must be a non-empty string")
+        if (
+            isinstance(confidence_threshold, bool)
+            or not isinstance(confidence_threshold, (int, float))
+            or not 0.0 <= confidence_threshold <= 1.0
+        ):
+            raise ValueError("confidence_threshold must be between 0.0 and 1.0")
+
         self._text_recognition = text_recognition or TextRecognition()
         self._chart_reader = chart_reader or ChartReader()
         self._observation_repository = (
@@ -38,6 +49,8 @@ class ObservationPipeline:
         )
         self._screenshot_repository = screenshot_repository or ScreenshotRepository()
         self._analysis_repository = analysis_repository or AnalysisRepository()
+        self._ocr_language = ocr_language
+        self._confidence_threshold = float(confidence_threshold)
 
     @staticmethod
     def _sha256(image_path: Path) -> str:
@@ -83,7 +96,11 @@ class ObservationPipeline:
         )
         self._screenshot_repository.save(evidence)
 
-        ocr_observation = self._text_recognition.extract_text(path)
+        ocr_observation = self._text_recognition.extract_text(
+            path,
+            confidence_threshold=self._confidence_threshold,
+            lang=self._ocr_language,
+        )
         chart_observation = self._chart_reader.read_chart(ocr_observation)
 
         self._observation_repository.save(ocr_observation)

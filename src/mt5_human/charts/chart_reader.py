@@ -14,7 +14,7 @@ from mt5_human.contracts.observations import Observation
 logger = logging.getLogger(__name__)
 
 _SYMBOL_PATTERN = re.compile(r"(?<![A-Z0-9])[A-Z]{2,6}[A-Z0-9]*(?![A-Z0-9])")
-_INDEX_SYMBOL_PATTERN = re.compile(r"[A-Z]{2,5}\\d{1,3}[A-Z]{0,2}")
+_INDEX_SYMBOL_PATTERN = re.compile(r"[A-Z]{2,5}\d{1,3}[A-Z]{0,2}")
 _TIMEFRAME_PATTERN = re.compile(
     r"(?<![A-Z0-9])(?:M1|M5|M15|M30|H1|H4|D1|W1|MN)(?![A-Z0-9])",
     re.IGNORECASE,

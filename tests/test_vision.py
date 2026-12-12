@@ -311,7 +311,7 @@ def test_original_image_unchanged() -> None:
     preprocessor.binarize(image)
 
     assert image.mode == "RGB"
-    assert list(image.getdata()) == original_pixels
+    assert list(image.get_flattened_data()) == original_pixels
 
 
 def test_preprocessor_init() -> None:

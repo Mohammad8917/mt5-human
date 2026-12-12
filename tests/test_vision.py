@@ -328,3 +328,62 @@ def test_preprocessor_accepts_image_path(tmp_path: Path) -> None:
 
     assert result.mode == "L"
     assert result.size == (2, 1)
+
+
+def test_screen_to_image() -> None:
+    """Screen points are translated to coordinates relative to the window."""
+    from mt5_human.desktop.window_manager import WindowInfo
+    from mt5_human.vision.coordinate_mapper import CoordinateMapper
+
+    window = WindowInfo(
+        title="MetaTrader 5",
+        left=100,
+        top=200,
+        width=800,
+        height=600,
+    )
+
+    assert CoordinateMapper().screen_to_image(150, 275, window) == (50, 75)
+
+
+def test_image_to_screen() -> None:
+    """Window-relative image points are translated to screen coordinates."""
+    from mt5_human.desktop.window_manager import WindowInfo
+    from mt5_human.vision.coordinate_mapper import CoordinateMapper
+
+    window = WindowInfo(
+        title="MetaTrader 5",
+        left=100,
+        top=200,
+        width=800,
+        height=600,
+    )
+
+    assert CoordinateMapper().image_to_screen(50, 75, window) == (150, 275)
+
+
+def test_coordinate_mapper_round_trip() -> None:
+    """Mapping to image space and back preserves the original screen point."""
+    from mt5_human.desktop.window_manager import WindowInfo
+    from mt5_human.vision.coordinate_mapper import CoordinateMapper
+
+    window = WindowInfo(
+        title="MetaTrader 5",
+        left=100,
+        top=200,
+        width=800,
+        height=600,
+    )
+    mapper = CoordinateMapper()
+    screen_point = (437, 519)
+
+    image_point = mapper.screen_to_image(*screen_point, window)
+
+    assert mapper.image_to_screen(*image_point, window) == screen_point
+
+
+def test_coordinate_mapper_init() -> None:
+    """The coordinate mapper can be constructed without configuration."""
+    from mt5_human.vision.coordinate_mapper import CoordinateMapper
+
+    assert isinstance(CoordinateMapper(), CoordinateMapper)

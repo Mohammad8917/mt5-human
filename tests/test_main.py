@@ -1,6 +1,6 @@
 """Tests for the MT5-Human application entry point.
 
-Responsibility: Verify live terminal startup and screenshot orchestration.
+Responsibility: Verify live terminal startup and screenshot-to-analysis orchestration.
 Version: v1.00
 Python: 3.13.17+
 """
@@ -10,13 +10,16 @@ from pathlib import Path
 import pytest
 
 from mt5_human import main as main_module
+from mt5_human.intelligence.reasoning.analysis_report import AnalysisReport
+from mt5_human.contracts.observations import Observation
 
 
-def test_main_starts_mt5_and_captures_before_application(
+def test_main_starts_mt5_and_processes_capture_before_exit(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The live MT5 window is captured before the application starts."""
+    """The live MT5 capture is passed into the application analysis pipeline."""
     calls: list[str] = []
+    image_path = Path("live-test.png")
 
     class FakeLauncher:
         def launch(self) -> bool:
@@ -40,11 +43,15 @@ def test_main_starts_mt5_and_captures_before_application(
     class FakeScreenCapture:
         def capture_window(self, window: object) -> Path:
             calls.append("capture")
-            return Path("live-test.png")
+            return image_path
 
     class FakeApplication:
-        def run(self) -> None:
-            calls.append("application")
+        def run(self, captured_image: Path) -> AnalysisReport:
+            calls.append(f"application:{captured_image}")
+            return AnalysisReport(
+                observations=(Observation(source="test"),),
+                conclusion="Human review required.",
+            )
 
     monkeypatch.setattr(main_module, "TerminalLauncher", FakeLauncher)
     monkeypatch.setattr(main_module, "WindowManager", FakeWindowManager)
@@ -59,7 +66,7 @@ def test_main_starts_mt5_and_captures_before_application(
     assert "activate" in calls
     assert "active" in calls
     assert "capture" in calls
-    assert calls[-1] == "application"
+    assert calls[-1] == f"application:{image_path}"
 
 
 def test_main_stops_when_mt5_cannot_be_started(

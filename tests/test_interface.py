@@ -5,9 +5,9 @@ Version: v1.00
 Python: 3.13.17+
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime\nfrom pathlib import Path
 
-from mt5_human.contracts.observations import Observation
+from mt5_human.contracts.evidence import VisualEvidence\nfrom mt5_human.contracts.observations import Observation
 from mt5_human.desktop.window_manager import WindowInfo
 from mt5_human.intelligence.reasoning.analysis_report import AnalysisReport
 from mt5_human.interface import AnalysisPanel, Dashboard, TerminalPanel
@@ -222,3 +222,140 @@ def test_analysis_panel_init() -> None:
     )
 
     assert isinstance(panel, AnalysisPanel)
+
+
+
+def test_show_status_with_stored_data(capsys) -> None:
+    """Dashboard status reports both non-empty repository counts."""
+    observation = Observation(source="ocr")
+    report = AnalysisReport(observations=(observation,), conclusion="review")
+    dashboard = Dashboard(
+        observation_repository=FakeObservationRepository([observation]),
+        analysis_repository=FakeAnalysisRepository([report]),
+    )
+
+    dashboard.show_status()
+
+    output = capsys.readouterr().out
+    assert "Observations: 1" in output
+    assert "Analysis reports: 1" in output
+
+
+def test_show_observations_empty_and_zero_limit(capsys) -> None:
+    """Dashboard handles empty data and a zero display limit."""
+    dashboard = Dashboard(
+        observation_repository=FakeObservationRepository(),
+        analysis_repository=FakeAnalysisRepository(),
+    )
+
+    dashboard.show_observations()
+    assert "No observations available." in capsys.readouterr().out
+
+    observation = Observation(source="ocr")
+    dashboard = Dashboard(
+        observation_repository=FakeObservationRepository([observation]),
+        analysis_repository=FakeAnalysisRepository(),
+    )
+    dashboard.show_observations(limit=0)
+    assert "No observations available." in capsys.readouterr().out
+
+
+def test_show_reports_empty_and_zero_limit(capsys) -> None:
+    """Dashboard handles empty reports and a zero display limit."""
+    dashboard = Dashboard(
+        observation_repository=FakeObservationRepository(),
+        analysis_repository=FakeAnalysisRepository(),
+    )
+
+    dashboard.show_reports()
+    assert "No analysis reports available." in capsys.readouterr().out
+
+    report = AnalysisReport(observations=(), conclusion="review")
+    dashboard = Dashboard(
+        observation_repository=FakeObservationRepository(),
+        analysis_repository=FakeAnalysisRepository([report]),
+    )
+    dashboard.show_reports(limit=0)
+    assert "No analysis reports available." in capsys.readouterr().out
+
+
+def test_show_report_includes_visual_evidence(capsys, tmp_path: Path) -> None:
+    """Analysis report output includes all available evidence metadata."""
+    evidence = VisualEvidence(
+        image_path=tmp_path / "capture.png",
+        timestamp=datetime(2026, 12, 12, 10, 32, tzinfo=UTC),
+        region=(10, 20, 800, 600),
+        integrity_hash="sha256:abc123",
+    )
+    report = AnalysisReport(
+        observations=(Observation(source="ocr"),),
+        conclusion="Human review required.",
+        evidence=evidence,
+    )
+    panel = AnalysisPanel(
+        analysis_repository=FakeAnalysisRepository([report])
+    )
+
+    panel.show_report(report)
+
+    output = capsys.readouterr().out
+    assert f"evidence_path={evidence.image_path}" in output
+    assert "evidence_region=(10, 20, 800, 600)" in output
+    assert "evidence_integrity_hash=sha256:abc123" in output
+    assert "evidence_timestamp=2026-12-12T10:32:00+00:00" in output
+
+
+def test_show_recent_reports_empty_and_zero_limit(capsys) -> None:
+    """Analysis panel handles empty storage and a zero report limit."""
+    panel = AnalysisPanel(
+        analysis_repository=FakeAnalysisRepository()
+    )
+    panel.show_recent_reports()
+    assert "No stored analysis reports." in capsys.readouterr().out
+
+    report = AnalysisReport(observations=(), conclusion="review")
+    panel = AnalysisPanel(
+        analysis_repository=FakeAnalysisRepository([report])
+    )
+    panel.show_recent_reports(limit=0)
+    assert "No stored analysis reports." in capsys.readouterr().out
+
+
+def test_show_recent_reports_rejects_negative_limit() -> None:
+    """A negative recent-report limit is rejected explicitly."""
+    panel = AnalysisPanel(
+        analysis_repository=FakeAnalysisRepository()
+    )
+
+    import pytest
+
+    with pytest.raises(ValueError, match="greater than or equal to zero"):
+        panel.show_recent_reports(limit=-1)
+
+
+def test_show_recent_observations_empty_and_zero_limit(capsys) -> None:
+    """Terminal panel handles empty storage and a zero observation limit."""
+    panel = TerminalPanel(
+        observation_repository=FakeObservationRepository()
+    )
+    panel.show_recent_observations()
+    assert "No stored observations." in capsys.readouterr().out
+
+    observation = Observation(source="ocr")
+    panel = TerminalPanel(
+        observation_repository=FakeObservationRepository([observation])
+    )
+    panel.show_recent_observations(limit=0)
+    assert "No stored observations." in capsys.readouterr().out
+
+
+def test_show_recent_observations_rejects_negative_limit() -> None:
+    """A negative recent-observation limit is rejected explicitly."""
+    panel = TerminalPanel(
+        observation_repository=FakeObservationRepository()
+    )
+
+    import pytest
+
+    with pytest.raises(ValueError, match="greater than or equal to zero"):
+        panel.show_recent_observations(limit=-1)

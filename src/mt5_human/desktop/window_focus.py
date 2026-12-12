@@ -50,6 +50,7 @@ class WindowFocus:
                 logger.warning("MT5 window not found for activation: %s", window.title)
                 return False
 
+            target.maximize()
             target.activate()
             return True
         except Exception:

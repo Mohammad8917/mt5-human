@@ -8,10 +8,13 @@ Python: 3.13.17+
 import logging
 from pathlib import Path
 
-import pytesseract
+import pytesseract  # type: ignore[import-untyped]
 from PIL import Image
 from pytesseract import Output
-from pytesseract.pytesseract import TesseractError, TesseractNotFoundError
+from pytesseract.pytesseract import (  # type: ignore[import-untyped]
+    TesseractError,
+    TesseractNotFoundError,
+)
 
 from mt5_human.contracts.observations import Observation
 

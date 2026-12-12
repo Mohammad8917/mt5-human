@@ -13,6 +13,7 @@ from PIL import Image, ImageDraw, ImageFont
 from pytesseract.pytesseract import TesseractNotFoundError
 
 from mt5_human.contracts.observations import Observation
+from mt5_human.desktop.desktop_state import DesktopState
 from mt5_human.desktop.window_manager import WindowInfo
 from mt5_human.vision.coordinate_mapper import CoordinateMapper
 from mt5_human.vision.image_preprocessor import ImagePreprocessor
@@ -373,6 +374,21 @@ def test_coordinate_mapper_round_trip() -> None:
     image_point = mapper.screen_to_image(*screen_point, window)
 
     assert mapper.image_to_screen(*image_point, window) == screen_point
+
+
+def test_coordinate_mapper_accepts_desktop_state_snapshot() -> None:
+    """Desktop snapshots reuse their validated MT5 window geometry."""
+    window = WindowInfo("MetaTrader 5", 100, 200, 800, 600)
+    desktop = DesktopState(1920, 1080, window_info=window)
+
+    assert CoordinateMapper().screen_to_image(150, 275, desktop) == (50, 75)
+
+
+def test_coordinate_mapper_rejects_desktop_state_without_window() -> None:
+    desktop = DesktopState(1920, 1080)
+
+    with pytest.raises(ValueError, match="does not contain MT5 window metadata"):
+        CoordinateMapper().screen_to_image(10, 10, desktop)
 
 
 def test_coordinate_mapper_rejects_points_outside_window_and_image() -> None:

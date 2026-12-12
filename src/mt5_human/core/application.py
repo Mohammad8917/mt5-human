@@ -6,9 +6,8 @@ Python: 3.13.17+
 """
 
 import logging
-from pathlib import Path
-
 import yaml
+from pathlib import Path
 
 
 logger = logging.getLogger(__name__)

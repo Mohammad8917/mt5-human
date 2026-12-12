@@ -9,5 +9,5 @@ safety:
 desktop:
   auto_start_mt5: true
   executable_path: ""
-  window_title_contains: ""
+  window_title_contains: "Metagold-Server"
   screenshot_directory: data/screenshots

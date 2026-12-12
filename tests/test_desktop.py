@@ -14,6 +14,7 @@ from typing import Any, Self
 
 import pytest
 
+from mt5_human.desktop.desktop_state import DesktopState
 from mt5_human.desktop.screen_capture import ScreenCapture
 from mt5_human.desktop.window_manager import WindowInfo, WindowManager
 
@@ -169,3 +170,68 @@ def test_screen_capture_rejects_non_positive_dimensions(
     assert result is None
     assert "Window dimensions must be positive" in caplog.text
     assert not list(tmp_path.glob("*.png"))
+
+
+def test_desktop_state_is_frozen() -> None:
+    """DesktopState fields cannot be reassigned."""
+    state = DesktopState(screen_width=1920, screen_height=1080)
+
+    with pytest.raises(FrozenInstanceError):
+        state.screen_width = 1280
+
+
+def test_desktop_state_defaults() -> None:
+    """DesktopState applies the documented optional-field defaults."""
+    state = DesktopState(screen_width=1920, screen_height=1080)
+
+    assert state.dpi_scale == 1.0
+    assert state.window_info is None
+    assert state.timestamp is not None
+
+
+def test_to_dict_contains_fields() -> None:
+    """to_dict includes every DesktopState field."""
+    state = DesktopState(screen_width=1920, screen_height=1080)
+
+    result = state.to_dict()
+
+    assert set(result) == {
+        "screen_width",
+        "screen_height",
+        "dpi_scale",
+        "window_info",
+        "timestamp",
+    }
+    assert result["screen_width"] == 1920
+    assert result["screen_height"] == 1080
+    assert result["dpi_scale"] == 1.0
+    assert result["window_info"] is None
+    assert isinstance(result["timestamp"], str)
+
+
+def test_to_dict_with_window_info() -> None:
+    """to_dict serializes WindowInfo into its field dictionary."""
+    window = WindowInfo("MetaTrader 5", 10, 20, 1280, 720)
+    state = DesktopState(
+        screen_width=1920,
+        screen_height=1080,
+        window_info=window,
+    )
+
+    result = state.to_dict()
+
+    assert result["window_info"] == {
+        "title": "MetaTrader 5",
+        "left": 10,
+        "top": 20,
+        "width": 1280,
+        "height": 720,
+    }
+
+
+def test_to_dict_without_window_info() -> None:
+    """to_dict represents an absent MT5 window as None."""
+    state = DesktopState(screen_width=1920, screen_height=1080)
+
+    assert state.to_dict()["window_info"] is None
+

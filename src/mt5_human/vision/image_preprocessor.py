@@ -10,7 +10,6 @@ from pathlib import Path
 
 from PIL import Image, ImageEnhance
 
-
 logger = logging.getLogger(__name__)
 
 

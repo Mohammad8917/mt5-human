@@ -7,6 +7,7 @@ Python: 3.13.17+
 
 import logging
 import sys
+from datetime import datetime
 from dataclasses import FrozenInstanceError
 from pathlib import Path
 from types import SimpleNamespace
@@ -120,7 +121,8 @@ def test_screen_capture_saves_png_for_exact_window_region(
     monkeypatch.setattr("mt5_human.desktop.screen_capture.tools.to_png", fake_to_png)
 
     window = WindowInfo("MetaTrader 5", 100, 120, 800, 600)
-    result = ScreenCapture(tmp_path / "screenshots").capture_window(window)
+    capture = ScreenCapture(tmp_path / "screenshots")
+    result = capture.capture_window(window)
 
     assert result is not None
     assert result.parent == tmp_path / "screenshots"
@@ -129,7 +131,10 @@ def test_screen_capture_saves_png_for_exact_window_region(
     assert result.name.startswith("mt5_")
     assert result.suffix == ".png"
     assert regions == [{"left": 100, "top": 120, "width": 800, "height": 600}]
-    assert ScreenCapture(tmp_path / "unused").desktop_state is None
+    assert capture.desktop_state is not None
+    assert capture.desktop_state.screen_width == 1920
+    assert capture.desktop_state.screen_height == 1080
+    assert capture.desktop_state.window_info == window
 
 
 def test_screen_capture_returns_none_and_logs_on_capture_error(
@@ -185,7 +190,7 @@ def test_desktop_state_rejects_non_positive_dimensions() -> None:
 
 def test_desktop_state_rejects_naive_timestamp() -> None:
     with pytest.raises(ValueError, match="timezone-aware"):
-        DesktopState(screen_width=1920, screen_height=1080, timestamp=__import__("datetime").datetime.now())
+        DesktopState(screen_width=1920, screen_height=1080, timestamp=datetime.now())
 
 
 def test_desktop_state_checks_virtual_desktop_bounds() -> None:

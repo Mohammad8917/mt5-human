@@ -1,1 +1,120 @@
-"""Chart-reader tests will be added with the chart contract."""
+"""Tests for chart symbol and timeframe extraction.
+
+Responsibility: Verify ChartReader interpretation of OCR observations.
+Version: v1.00
+Python: 3.13.17+
+"""
+
+from datetime import datetime
+
+import pytest
+
+from mt5_human.charts.chart_reader import ChartReader
+from mt5_human.contracts.observations import Observation
+
+
+@pytest.fixture
+def reader() -> ChartReader:
+    return ChartReader()
+
+
+def make_ocr(*texts: str) -> Observation:
+    return Observation(
+        source="ocr:mt5.png",
+        timestamp=datetime(2026, 12, 12, 12, 0, 0),
+        confidence=0.85,
+        data={"texts": list(texts)},
+    )
+
+
+def test_extract_symbol(reader: ChartReader) -> None:
+    result = reader.read_chart(make_ocr("EURUSD"))
+    assert result.data["symbol"] == "EURUSD"
+    assert result.data["all_symbols"] == ["EURUSD"]
+
+
+def test_extract_timeframe(reader: ChartReader) -> None:
+    result = reader.read_chart(make_ocr("M15"))
+    assert result.data["timeframe"] == "M15"
+    assert result.data["all_timeframes"] == ["M15"]
+
+
+def test_extract_both(reader: ChartReader) -> None:
+    result = reader.read_chart(make_ocr("EURUSD M15"))
+    assert result.data["symbol"] == "EURUSD"
+    assert result.data["timeframe"] == "M15"
+
+
+def test_no_symbol(reader: ChartReader) -> None:
+    result = reader.read_chart(make_ocr("1.2345", "M15"))
+    assert result.data["symbol"] is None
+    assert result.data["all_symbols"] == []
+
+
+def test_no_timeframe(reader: ChartReader) -> None:
+    result = reader.read_chart(make_ocr("EURUSD", "1.2345"))
+    assert result.data["timeframe"] is None
+    assert result.data["all_timeframes"] == []
+
+
+def test_blacklist(reader: ChartReader) -> None:
+    result = reader.read_chart(make_ocr("MT5 THE EURUSD"))
+    assert result.data["all_symbols"] == ["EURUSD"]
+
+
+def test_observation_source(reader: ChartReader) -> None:
+    result = reader.read_chart(make_ocr("EURUSD M15"))
+    assert result.source == "chart_reader"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("XAUUSD", "XAUUSD"),
+        ("BTCUSD", "BTCUSD"),
+        ("US30", "US30"),
+        ("eurusd", "EURUSD"),
+        ("(EURUSD)", "EURUSD"),
+    ],
+)
+def test_symbol_formats(reader: ChartReader, text: str, expected: str) -> None:
+    result = reader.read_chart(make_ocr(text))
+    assert result.data["symbol"] == expected
+
+
+@pytest.mark.parametrize(
+    "timeframe",
+    ["M1", "M5", "M15", "M30", "H1", "H4", "D1", "W1", "MN"],
+)
+def test_supported_timeframes(reader: ChartReader, timeframe: str) -> None:
+    result = reader.read_chart(make_ocr(timeframe))
+    assert result.data["timeframe"] == timeframe
+
+
+def test_deduplicates_symbols_and_timeframes(reader: ChartReader) -> None:
+    result = reader.read_chart(make_ocr("EURUSD M15", "EURUSD", "GBPUSD H1"))
+    assert result.data["all_symbols"] == ["EURUSD", "GBPUSD"]
+    assert result.data["all_timeframes"] == ["M15", "H1"]
+
+
+def test_preserves_timestamp_and_confidence(reader: ChartReader) -> None:
+    source = make_ocr("EURUSD M15")
+    result = reader.read_chart(source)
+    assert result.timestamp == source.timestamp
+    assert result.confidence == source.confidence
+
+
+def test_invalid_text_payload_returns_empty_metadata(reader: ChartReader) -> None:
+    source = Observation(source="ocr:test", data={"texts": None})
+    result = reader.read_chart(source)
+    assert result.data == {
+        "symbol": None,
+        "timeframe": None,
+        "all_symbols": [],
+        "all_timeframes": [],
+    }
+
+
+def test_rejects_non_observation_input(reader: ChartReader) -> None:
+    with pytest.raises(TypeError, match="must be an Observation"):
+        reader.read_chart("EURUSD M15")  # type: ignore[arg-type]

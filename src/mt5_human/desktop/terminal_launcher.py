@@ -59,6 +59,8 @@ class TerminalLauncher:
             logger.error("MT5 process inspection returned invalid JSON")
             return None
 
+        if paths is None:
+            paths = []
         if isinstance(paths, str):
             paths = [paths]
         if not isinstance(paths, list):

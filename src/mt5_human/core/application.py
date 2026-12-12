@@ -45,6 +45,14 @@ class Application:
         if not isinstance(ocr_settings, dict):
             raise TypeError("Configuration section 'ocr' must be a mapping")
 
+        safety_settings = self.config.get("safety", {})
+        if not isinstance(safety_settings, dict):
+            raise TypeError("Configuration section 'safety' must be a mapping")
+        if safety_settings.get("automated_order_execution", False) is not False:
+            raise ValueError("Automated order execution must remain disabled")
+        if safety_settings.get("human_confirmation_required", True) is not True:
+            raise ValueError("Human confirmation must remain required")
+
         language = ocr_settings.get("languages", "fas+eng")
         threshold = ocr_settings.get("confidence_threshold", 0.5)
         if state_manager is not None:

@@ -287,3 +287,87 @@ def test_capture_live_terminal_stops_when_screenshot_fails(
 
     with pytest.raises(SystemExit, match="Unable to capture"):
         main_module._capture_live_terminal("MetaTrader 5", Path("screenshots"))
+
+
+def test_capture_live_terminal_polls_until_window_appears_or_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The capture loop retries a missing window and sleeps between polls."""
+    calls: list[str] = []
+    timestamps = iter([0.0, 0.5, 2.0])
+
+    class FakeWindowManager:
+        def find_mt5_window(self, title: str) -> None:
+            calls.append("find")
+            return None
+
+    monkeypatch.setattr(main_module, "WindowManager", FakeWindowManager)
+    monkeypatch.setattr(main_module, "WINDOW_START_TIMEOUT_SECONDS", 1.0)
+    monkeypatch.setattr(main_module.time, "monotonic", lambda: next(timestamps))
+    monkeypatch.setattr(main_module.time, "sleep", lambda seconds: calls.append("sleep"))
+
+    with pytest.raises(SystemExit, match="window was not found"):
+        main_module._capture_live_terminal("MetaTrader 5", Path("screenshots"))
+
+    assert calls == ["find", "sleep"]
+
+
+def test_module_entry_point_invokes_main(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Executing the module as a script invokes its main entry point."""
+    import runpy
+
+    from mt5_human.core import application as application_module
+    from mt5_human.desktop import screen_capture as screen_capture_module
+    from mt5_human.desktop import terminal_launcher as terminal_launcher_module
+    from mt5_human.desktop import window_focus as window_focus_module
+    from mt5_human.desktop import window_manager as window_manager_module
+
+    calls: list[str] = []
+
+    class FakeApplication:
+        def __init__(self) -> None:
+            self.config = {"desktop": {}}
+
+        def run(self, image_path: Path) -> AnalysisReport:
+            calls.append("application-run")
+            return AnalysisReport(
+                observations=(Observation(source="entry-point-test"),),
+                conclusion="Human review required.",
+            )
+
+    class FakeLauncher:
+        def __init__(self, executable_path: Path) -> None:
+            pass
+
+        def launch(self) -> bool:
+            calls.append("launch")
+            return True
+
+    class FakeWindowManager:
+        def find_mt5_window(self, title: str) -> object:
+            return object()
+
+    class FakeWindowFocus:
+        def activate(self, window: object) -> bool:
+            return True
+
+        def is_active(self, window: object) -> bool:
+            return True
+
+    class FakeScreenCapture:
+        def __init__(self, output_dir: Path) -> None:
+            pass
+
+        def capture_window(self, window: object) -> Path:
+            return Path("entry-point.png")
+
+    monkeypatch.setattr(application_module, "Application", FakeApplication)
+    monkeypatch.setattr(terminal_launcher_module, "TerminalLauncher", FakeLauncher)
+    monkeypatch.setattr(window_manager_module, "WindowManager", FakeWindowManager)
+    monkeypatch.setattr(window_focus_module, "WindowFocus", FakeWindowFocus)
+    monkeypatch.setattr(screen_capture_module, "ScreenCapture", FakeScreenCapture)
+    monkeypatch.setattr(main_module.time, "sleep", lambda seconds: None)
+
+    runpy.run_path(str(Path(main_module.__file__)), run_name="__main__")
+
+    assert calls == ["launch", "application-run"]

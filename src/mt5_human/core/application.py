@@ -11,6 +11,9 @@ from pathlib import Path
 import yaml
 
 
+logger = logging.getLogger(__name__)
+
+
 class Application:
     """Manage the application lifecycle."""
 
@@ -34,4 +37,4 @@ class Application:
     def run(self) -> None:
         """Start the application lifecycle."""
         self._setup_logging()
-        logging.info("Application started")
+        logger.info("Application started")

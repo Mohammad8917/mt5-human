@@ -650,3 +650,16 @@ def test_coordinate_mapper_rejects_image_x_outside_image() -> None:
 
     with pytest.raises(ValueError, match="image_x is outside"):
         CoordinateMapper().image_to_screen(800, 0, window)
+
+def test_coordinate_mapper_rejects_non_integer_screen_y() -> None:
+    window = WindowInfo("MetaTrader 5", 100, 200, 800, 600)
+
+    with pytest.raises(TypeError, match="screen_y must be an integer"):
+        CoordinateMapper().screen_to_image(100, "200", window)  # type: ignore[arg-type]
+
+
+def test_coordinate_mapper_rejects_screen_y_outside_window() -> None:
+    window = WindowInfo("MetaTrader 5", 100, 200, 800, 600)
+
+    with pytest.raises(ValueError, match="screen_y is outside"):
+        CoordinateMapper().screen_to_image(100, 800, window)

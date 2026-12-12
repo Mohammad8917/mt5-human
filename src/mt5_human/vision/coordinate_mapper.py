@@ -5,11 +5,23 @@ Version: v1.00
 Python: 3.13.17+
 """
 
+from mt5_human.desktop.desktop_state import DesktopState
 from mt5_human.desktop.window_manager import WindowInfo
 
 
 class CoordinateMapper:
     """Convert points using the actual screenshot dimensions when supplied."""
+
+    @staticmethod
+    def _resolve_window_info(
+        source: WindowInfo | DesktopState,
+    ) -> WindowInfo:
+        """Resolve a window from either direct metadata or a desktop snapshot."""
+        if isinstance(source, DesktopState):
+            if source.window_info is None:
+                raise ValueError("desktop state does not contain MT5 window metadata")
+            return source.window_info
+        return source
 
     @staticmethod
     def _image_size(
@@ -41,10 +53,11 @@ class CoordinateMapper:
         self,
         screen_x: int,
         screen_y: int,
-        window_info: WindowInfo,
+        window_info: WindowInfo | DesktopState,
         image_size: tuple[int, int] | None = None,
     ) -> tuple[int, int]:
         """Map physical screen coordinates to screenshot pixel coordinates."""
+        window_info = self._resolve_window_info(window_info)
         image_width, image_height = self._image_size(window_info, image_size)
         screen_x = self._coordinate(screen_x, "screen_x")
         screen_y = self._coordinate(screen_y, "screen_y")
@@ -63,10 +76,11 @@ class CoordinateMapper:
         self,
         image_x: int,
         image_y: int,
-        window_info: WindowInfo,
+        window_info: WindowInfo | DesktopState,
         image_size: tuple[int, int] | None = None,
     ) -> tuple[int, int]:
         """Map screenshot pixel coordinates to physical screen coordinates."""
+        window_info = self._resolve_window_info(window_info)
         image_width, image_height = self._image_size(window_info, image_size)
         image_x = self._coordinate(image_x, "image_x")
         image_y = self._coordinate(image_y, "image_y")

@@ -709,7 +709,15 @@ def test_is_active_matches_native_window_handle(monkeypatch: pytest.MonkeyPatch)
     )
 
     assert not WindowFocus().is_active(
-        WindowInfo("MetaTrader 5", 10, 20, 1280, 720, window_handle=100)
+        WindowInfo(
+            "MetaTrader 5",
+            10,
+            20,
+            1280,
+            720,
+            window_handle=100,
+            process_id=456,
+        )
     )
 
 
@@ -744,12 +752,11 @@ def test_is_active_rejects_reused_handle_owned_by_different_process(
 
 def test_is_active_returns_true_when_active(monkeypatch: pytest.MonkeyPatch) -> None:
     """The supplied window is active when its metadata matches the foreground window."""
-    active = SimpleNamespace(
-        title="MetaTrader 5",
-        left=10,
-        top=20,
-        width=1280,
-        height=720,
+    active = SimpleNamespace(title="MetaTrader 5", _hWnd=321)
+    monkeypatch.setattr(
+        WindowManager,
+        "_window_process_id",
+        staticmethod(lambda handle: 456),
     )
     monkeypatch.setitem(
         sys.modules,
@@ -757,7 +764,17 @@ def test_is_active_returns_true_when_active(monkeypatch: pytest.MonkeyPatch) -> 
         SimpleNamespace(getActiveWindow=lambda: active),
     )
 
-    assert WindowFocus().is_active(WindowInfo("MetaTrader 5", 10, 20, 1280, 720))
+    assert WindowFocus().is_active(
+        WindowInfo(
+            "MetaTrader 5",
+            10,
+            20,
+            1280,
+            720,
+            window_handle=321,
+            process_id=456,
+        )
+    )
 
 
 def test_is_active_returns_false_when_inactive(
@@ -766,6 +783,7 @@ def test_is_active_returns_false_when_inactive(
     """A different foreground window is not reported as the MT5 window."""
     active = SimpleNamespace(
         title="Other application",
+        _hWnd=200,
         left=10,
         top=20,
         width=1280,
@@ -778,7 +796,15 @@ def test_is_active_returns_false_when_inactive(
     )
 
     assert not WindowFocus().is_active(
-        WindowInfo("MetaTrader 5", 10, 20, 1280, 720)
+        WindowInfo(
+            "MetaTrader 5",
+            10,
+            20,
+            1280,
+            720,
+            window_handle=100,
+            process_id=456,
+        )
     )
 
 
@@ -787,6 +813,7 @@ def test_activate_calls_window_activate(monkeypatch: pytest.MonkeyPatch) -> None
     calls: list[str] = []
     target = SimpleNamespace(
         title="MetaTrader 5",
+        _hWnd=321,
         left=10,
         top=20,
         width=1280,
@@ -794,13 +821,28 @@ def test_activate_calls_window_activate(monkeypatch: pytest.MonkeyPatch) -> None
         maximize=lambda: calls.append("maximize"),
         activate=lambda: calls.append("activate"),
     )
+    monkeypatch.setattr(
+        WindowManager,
+        "_window_process_id",
+        staticmethod(lambda handle: 456),
+    )
     monkeypatch.setitem(
         sys.modules,
         "pygetwindow",
         SimpleNamespace(getWindowsWithTitle=lambda title: [target]),
     )
 
-    result = WindowFocus().activate(WindowInfo("MetaTrader 5", 10, 20, 1280, 720))
+    result = WindowFocus().activate(
+        WindowInfo(
+            "MetaTrader 5",
+            10,
+            20,
+            1280,
+            720,
+            window_handle=321,
+            process_id=456,
+        )
+    )
 
     assert result is True
     assert calls == ["maximize", "activate"]
@@ -817,12 +859,18 @@ def test_activate_returns_false_on_error(
 
     target = SimpleNamespace(
         title="MetaTrader 5",
+        _hWnd=321,
         left=10,
         top=20,
         width=1280,
         height=720,
         maximize=lambda: None,
         activate=fail_activation,
+    )
+    monkeypatch.setattr(
+        WindowManager,
+        "_window_process_id",
+        staticmethod(lambda handle: 456),
     )
     monkeypatch.setitem(
         sys.modules,
@@ -832,7 +880,15 @@ def test_activate_returns_false_on_error(
 
     with caplog.at_level(logging.ERROR):
         result = WindowFocus().activate(
-            WindowInfo("MetaTrader 5", 10, 20, 1280, 720)
+            WindowInfo(
+                "MetaTrader 5",
+                10,
+                20,
+                1280,
+                720,
+                window_handle=321,
+                process_id=456,
+            )
         )
 
     assert result is False

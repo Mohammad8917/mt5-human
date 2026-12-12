@@ -1,11 +1,13 @@
 """MT5 window discovery.
 
-Responsibility: Locate an MT5 window and return its geometry.
+Responsibility: Locate an MT5 window and return physical-pixel geometry.
 Version: v1.00
 Python: 3.13.17+
 """
 
+import ctypes
 import logging
+import sys
 from dataclasses import dataclass
 from importlib import import_module
 from typing import Any
@@ -15,20 +17,54 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class WindowInfo:
-    """Describe the title and screen coordinates of a desktop window."""
+    """Describe a desktop window in physical screen pixels."""
 
     title: str
     left: int
     top: int
     width: int
     height: int
+    dpi_scale: float = 1.0
 
 
 class WindowManager:
-    """Find MetaTrader windows without capturing or interpreting their content."""
+    """Find MetaTrader windows and normalize Windows geometry to physical pixels."""
+
+    @staticmethod
+    def _enable_per_monitor_dpi_awareness() -> None:
+        """Request per-monitor-v2 coordinates before reading Windows geometry."""
+        if sys.platform != "win32":
+            return
+        try:
+            user32 = ctypes.windll.user32
+            setter = getattr(user32, "SetProcessDpiAwarenessContext", None)
+            if setter is not None:
+                # ERROR_ACCESS_DENIED means DPI awareness was already fixed by the host.
+                setter(ctypes.c_void_p(-4))
+        except (AttributeError, OSError):
+            logger.debug("Per-monitor DPI awareness could not be changed", exc_info=True)
+
+    @staticmethod
+    def _physical_geometry(window: Any) -> tuple[int, int, int, int, float]:
+        """Read the native outer window rectangle and its DPI when available."""
+        hwnd = getattr(window, "_hWnd", None)
+        if sys.platform == "win32" and hwnd is not None:
+            from ctypes import wintypes
+
+            user32 = ctypes.windll.user32
+            rect = wintypes.RECT()
+            if not user32.GetWindowRect(wintypes.HWND(hwnd), ctypes.byref(rect)):
+                raise OSError("GetWindowRect failed for the MT5 window")
+            dpi_getter = getattr(user32, "GetDpiForWindow", None)
+            dpi = int(dpi_getter(wintypes.HWND(hwnd))) if dpi_getter else 96
+            scale = dpi / 96.0 if dpi > 0 else 1.0
+            return rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top, scale
+
+        return window.left, window.top, window.width, window.height, 1.0
 
     def find_mt5_window(self, title: str = "MetaTrader 5") -> WindowInfo | None:
         """Return the first window matching title, or None when no match exists."""
+        self._enable_per_monitor_dpi_awareness()
         pygetwindow: Any = import_module("pygetwindow")
         windows = pygetwindow.getWindowsWithTitle(title)
 
@@ -37,10 +73,12 @@ class WindowManager:
             return None
 
         window = windows[0]
+        left, top, width, height, dpi_scale = self._physical_geometry(window)
         return WindowInfo(
             title=window.title,
-            left=window.left,
-            top=window.top,
-            width=window.width,
-            height=window.height,
+            left=left,
+            top=top,
+            width=width,
+            height=height,
+            dpi_scale=dpi_scale,
         )

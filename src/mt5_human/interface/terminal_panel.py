@@ -1,0 +1,59 @@
+"""Read-only display of MetaTrader desktop window and observations.
+
+Responsibility: Display terminal window geometry and recent observations in the console.
+Version: v1.00
+Python: 3.13.17+
+"""
+
+from mt5_human.contracts.observations import Observation
+from mt5_human.desktop.window_manager import WindowInfo
+from mt5_human.storage.observation_repository import ObservationRepository
+
+
+class TerminalPanel:
+    """Render terminal window information and stored observations."""
+
+    def __init__(
+        self,
+        observation_repository: ObservationRepository | None = None,
+    ) -> None:
+        """Create the panel with an optional observation repository."""
+        self._observation_repository = (
+            observation_repository or ObservationRepository()
+        )
+
+    def show_window_info(self, window: WindowInfo | None) -> None:
+        """Print the supplied window geometry, or a not-found message."""
+        if window is None:
+            print("MetaTrader 5 window not found.")
+            return
+
+        print("MetaTrader 5 window:")
+        print(f"  title={window.title}")
+        print(f"  left={window.left}")
+        print(f"  top={window.top}")
+        print(f"  width={window.width}")
+        print(f"  height={window.height}")
+
+    def show_recent_observations(self, limit: int = 5) -> None:
+        """Print up to limit most recent observations, newest first."""
+        if limit < 0:
+            raise ValueError("limit must be greater than or equal to zero")
+
+        observations: list[Observation] = (
+            self._observation_repository.get_all()
+        )
+        recent_observations = list(reversed(observations[-limit:])) if limit else []
+
+        if not recent_observations:
+            print("No stored observations.")
+            return
+
+        print(f"Recent observations ({len(recent_observations)}):")
+        for observation in recent_observations:
+            print(
+                f"  source={observation.source} "
+                f"confidence={observation.confidence} "
+                f"timestamp={observation.timestamp.isoformat()} "
+                f"data={observation.data}"
+            )

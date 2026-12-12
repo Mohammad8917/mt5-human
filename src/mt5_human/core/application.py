@@ -98,9 +98,9 @@ class Application:
 
         logging.basicConfig(level=logging.INFO)
         path = Path(image_path)
-        self.event_bus.publish("application.started", {"image_path": str(path)})
 
         try:
+            self.event_bus.publish("application.started", {"image_path": str(path)})
             report = self.pipeline.process(path)
             self.lifecycle.stop()
             self.event_bus.publish("analysis.completed", report)

@@ -1,5 +1,6 @@
-application:
+app:
   name: mt5-human
+  version: "1.00"
   environment: development
 
 safety:
@@ -8,3 +9,10 @@ safety:
 
 desktop:
   screenshot_directory: data/screenshots
+
+storage:
+  database_path: data/database/mt5.db
+
+ocr:
+  languages: fas+eng
+  confidence_threshold: 0.5

@@ -1,12 +1,13 @@
 """Entry point for MT5-Human.
 
-Responsibility: Start MT5, maximize its window, and capture a live screenshot.
+Responsibility: Start MT5, capture its live window, and run visual observation.
 Version: v1.00
 Python: 3.13.17+
 """
 
 import logging
 import time
+from pathlib import Path
 
 from mt5_human.core.application import Application
 from mt5_human.desktop.screen_capture import ScreenCapture
@@ -22,7 +23,7 @@ WINDOW_START_TIMEOUT_SECONDS = 30.0
 WINDOW_POLL_INTERVAL_SECONDS = 0.5
 
 
-def _capture_live_terminal() -> None:
+def _capture_live_terminal() -> Path:
     """Wait for the real MT5 window, maximize it, and save a screenshot."""
     manager = WindowManager()
     focus = WindowFocus()
@@ -56,15 +57,17 @@ def _capture_live_terminal() -> None:
 
     logger.info("Live MT5 screenshot saved: %s", image_path)
     print(f"MT5_SCREENSHOT={image_path}")
+    return image_path
 
 
 def main() -> None:
-    """Launch MT5 if needed, capture its live window, then run the application."""
+    """Launch MT5 if needed, capture its live window, and analyze the image."""
     if not TerminalLauncher().launch():
         raise SystemExit("Unable to start or verify the MetaTrader 5 terminal")
 
-    _capture_live_terminal()
-    Application().run()
+    image_path = _capture_live_terminal()
+    report = Application().run(image_path)
+    print(f"MT5_ANALYSIS={report.conclusion}")
 
 
 if __name__ == "__main__":

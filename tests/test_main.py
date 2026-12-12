@@ -137,3 +137,153 @@ def test_main_stops_when_mt5_window_is_not_found(
 
     with pytest.raises(SystemExit, match="window was not found"):
         main_module.main()
+
+
+
+def test_required_setting_uses_default_and_accepts_non_empty_value() -> None:
+    """Required settings accept configured values and documented defaults."""
+    assert main_module._required_setting({}, "key", "fallback") == "fallback"
+    assert (
+        main_module._required_setting({"key": "configured"}, "key", "fallback")
+        == "configured"
+    )
+
+
+@pytest.mark.parametrize("value", [None, 42, "", "   "])
+def test_required_setting_rejects_invalid_values(value: object) -> None:
+    """Missing, non-string, and whitespace-only settings are rejected."""
+    with pytest.raises(ValueError, match="must be a non-empty string"):
+        main_module._required_setting({"key": value}, "key", "fallback")  # type: ignore[dict-item]
+
+
+def test_main_rejects_non_mapping_desktop_configuration(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A malformed desktop configuration stops before launching external tools."""
+
+    class FakeApplication:
+        def __init__(self) -> None:
+            self.config = {"desktop": ["not", "a", "mapping"]}
+
+    monkeypatch.setattr(main_module, "Application", FakeApplication)
+
+    with pytest.raises(TypeError, match="must be a mapping"):
+        main_module.main()
+
+
+def test_main_rejects_invalid_terminal_executable_setting(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An invalid executable setting stops before terminal launch."""
+
+    class FakeApplication:
+        def __init__(self) -> None:
+            self.config = {"desktop": {"terminal_executable": 123}}
+
+    monkeypatch.setattr(main_module, "Application", FakeApplication)
+
+    with pytest.raises(ValueError, match="terminal_executable"):
+        main_module.main()
+
+
+def test_capture_live_terminal_stops_when_activation_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Screenshot capture is blocked when the MT5 window cannot be activated."""
+
+    class FakeWindowManager:
+        def find_mt5_window(self, title: str) -> object:
+            return object()
+
+    class FakeWindowFocus:
+        def activate(self, window: object) -> bool:
+            return False
+
+    monkeypatch.setattr(main_module, "WindowManager", FakeWindowManager)
+    monkeypatch.setattr(main_module, "WindowFocus", FakeWindowFocus)
+
+    with pytest.raises(SystemExit, match="Unable to maximize and activate"):
+        main_module._capture_live_terminal("MetaTrader 5", Path("screenshots"))
+
+
+def test_capture_live_terminal_stops_when_window_is_not_foreground(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A successful activation call is insufficient unless foreground is verified."""
+
+    class FakeWindowManager:
+        def find_mt5_window(self, title: str) -> object:
+            return object()
+
+    class FakeWindowFocus:
+        def activate(self, window: object) -> bool:
+            return True
+
+        def is_active(self, window: object) -> bool:
+            return False
+
+    monkeypatch.setattr(main_module, "WindowManager", FakeWindowManager)
+    monkeypatch.setattr(main_module, "WindowFocus", FakeWindowFocus)
+    monkeypatch.setattr(main_module.time, "sleep", lambda seconds: None)
+
+    with pytest.raises(SystemExit, match="did not become the foreground"):
+        main_module._capture_live_terminal("MetaTrader 5", Path("screenshots"))
+
+
+def test_capture_live_terminal_stops_if_window_disappears_after_activation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The window is rediscovered after maximizing before using its geometry."""
+    class FakeWindowManager:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def find_mt5_window(self, title: str) -> object | None:
+            self.calls += 1
+            return object() if self.calls == 1 else None
+
+    class FakeWindowFocus:
+        def activate(self, window: object) -> bool:
+            return True
+
+        def is_active(self, window: object) -> bool:
+            return True
+
+    monkeypatch.setattr(main_module, "WindowManager", FakeWindowManager)
+    monkeypatch.setattr(main_module, "WindowFocus", FakeWindowFocus)
+    monkeypatch.setattr(main_module.time, "sleep", lambda seconds: None)
+
+    with pytest.raises(SystemExit, match="window disappeared"):
+        main_module._capture_live_terminal("MetaTrader 5", Path("screenshots"))
+
+
+def test_capture_live_terminal_stops_when_screenshot_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A failed screenshot is not passed to the observation pipeline."""
+
+    class FakeWindowManager:
+        def find_mt5_window(self, title: str) -> object:
+            return object()
+
+    class FakeWindowFocus:
+        def activate(self, window: object) -> bool:
+            return True
+
+        def is_active(self, window: object) -> bool:
+            return True
+
+    class FakeScreenCapture:
+        def __init__(self, output_dir: Path) -> None:
+            pass
+
+        def capture_window(self, window: object) -> None:
+            return None
+
+    monkeypatch.setattr(main_module, "WindowManager", FakeWindowManager)
+    monkeypatch.setattr(main_module, "WindowFocus", FakeWindowFocus)
+    monkeypatch.setattr(main_module, "ScreenCapture", FakeScreenCapture)
+    monkeypatch.setattr(main_module.time, "sleep", lambda seconds: None)
+
+    with pytest.raises(SystemExit, match="Unable to capture"):
+        main_module._capture_live_terminal("MetaTrader 5", Path("screenshots"))

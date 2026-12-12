@@ -44,6 +44,6 @@ class TradingPolicy:
             "modify_position",
         }
 
-    def is_automated_action_permitted(self, action: str) -> bool:
-        """Never authorize an automated trading/order action."""
-        return False if self.is_order_action(action) else False
+    def is_automated_order_permitted(self, action: str) -> bool:
+        """Never authorize automated order execution, for any action name."""
+        return False

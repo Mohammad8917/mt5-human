@@ -31,6 +31,11 @@ def test_main_starts_mt5_and_processes_capture_before_exit(
             return True
 
     class FakeWindowManager:
+        def __init__(
+            self,
+            executable_path: Path = main_module.DEFAULT_TERMINAL_PATH,
+        ) -> None:
+            pass
         def find_mt5_window(self, title: str) -> object:
             calls.append(f"find:{title}")
             return captured_window
@@ -131,6 +136,11 @@ def test_main_stops_when_mt5_window_is_not_found(
             return True
 
     class FakeWindowManager:
+        def __init__(
+            self,
+            executable_path: Path = main_module.DEFAULT_TERMINAL_PATH,
+        ) -> None:
+            pass
         def find_mt5_window(self, title: str) -> None:
             """Simulate a missing MT5 window."""
 
@@ -201,6 +211,11 @@ def test_capture_live_terminal_stops_when_activation_fails(
     """Screenshot capture is blocked when the MT5 window cannot be activated."""
 
     class FakeWindowManager:
+        def __init__(
+            self,
+            executable_path: Path = main_module.DEFAULT_TERMINAL_PATH,
+        ) -> None:
+            pass
         def find_mt5_window(self, title: str) -> object:
             return object()
 
@@ -221,6 +236,11 @@ def test_capture_live_terminal_stops_when_window_is_not_foreground(
     """A successful activation call is insufficient unless foreground is verified."""
 
     class FakeWindowManager:
+        def __init__(
+            self,
+            executable_path: Path = main_module.DEFAULT_TERMINAL_PATH,
+        ) -> None:
+            pass
         def find_mt5_window(self, title: str) -> object:
             return object()
 
@@ -272,6 +292,11 @@ def test_capture_live_terminal_stops_when_screenshot_fails(
     """A failed screenshot is not passed to the observation pipeline."""
 
     class FakeWindowManager:
+        def __init__(
+            self,
+            executable_path: Path = main_module.DEFAULT_TERMINAL_PATH,
+        ) -> None:
+            pass
         def find_mt5_window(self, title: str) -> object:
             return object()
 
@@ -306,6 +331,11 @@ def test_capture_live_terminal_polls_until_window_appears_or_timeout(
     timestamps = iter([0.0, 0.5, 2.0])
 
     class FakeWindowManager:
+        def __init__(
+            self,
+            executable_path: Path = main_module.DEFAULT_TERMINAL_PATH,
+        ) -> None:
+            pass
         def find_mt5_window(self, title: str) -> None:
             calls.append("find")
 
@@ -357,6 +387,11 @@ def test_module_entry_point_invokes_main(monkeypatch: pytest.MonkeyPatch) -> Non
             return True
 
     class FakeWindowManager:
+        def __init__(
+            self,
+            executable_path: Path = main_module.DEFAULT_TERMINAL_PATH,
+        ) -> None:
+            pass
         def find_mt5_window(self, title: str) -> object:
             return object()
 
@@ -389,6 +424,11 @@ def test_capture_live_terminal_rejects_unvalidated_desktop_geometry(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     class FakeWindowManager:
+        def __init__(
+            self,
+            executable_path: Path = main_module.DEFAULT_TERMINAL_PATH,
+        ) -> None:
+            pass
         def find_mt5_window(self, title: str) -> object:
             return object()
 

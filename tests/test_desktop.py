@@ -15,8 +15,8 @@ from typing import Any, Self
 import pytest
 
 from mt5_human.desktop.desktop_state import DesktopState
-from mt5_human.desktop.window_focus import WindowFocus
 from mt5_human.desktop.screen_capture import ScreenCapture
+from mt5_human.desktop.window_focus import WindowFocus
 from mt5_human.desktop.window_manager import WindowInfo, WindowManager
 
 

@@ -34,7 +34,16 @@ class Application:
     ) -> None:
         """Load validated settings and initialize the application collaborators."""
         self.config: dict[str, Any] = Configuration(config_path).load()
-        self.pipeline = pipeline or ObservationPipeline()
+        ocr_settings = self.config.get("ocr", {})
+        if not isinstance(ocr_settings, dict):
+            raise ValueError("Configuration section 'ocr' must be a mapping")
+
+        language = ocr_settings.get("languages", "fas+eng")
+        threshold = ocr_settings.get("confidence_threshold", 0.5)
+        self.pipeline = pipeline or ObservationPipeline(
+            ocr_language=language,
+            confidence_threshold=threshold,
+        )
         self.dashboard = dashboard or Dashboard()
         self.state_manager = state_manager or StateManager()
         self.event_bus = event_bus or EventBus()

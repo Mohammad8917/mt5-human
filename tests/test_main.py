@@ -61,7 +61,11 @@ def test_main_starts_mt5_and_processes_capture_before_exit(
                 }
             }
 
-        def run(self, captured_image: Path, window_info: object | None = None) -> AnalysisReport:
+        def run(
+            self,
+            captured_image: Path,
+            window_info: object | None = None,
+        ) -> AnalysisReport:
             calls.append(f"application:{captured_image}")
             return AnalysisReport(
                 observations=(Observation(source="test"),),
@@ -327,7 +331,11 @@ def test_module_entry_point_invokes_main(monkeypatch: pytest.MonkeyPatch) -> Non
         def __init__(self) -> None:
             self.config = {"desktop": {}}
 
-        def run(self, image_path: Path, window_info: object | None = None) -> AnalysisReport:
+        def run(
+            self,
+            image_path: Path,
+            window_info: object | None = None,
+        ) -> AnalysisReport:
             calls.append("application-run")
             return AnalysisReport(
                 observations=(Observation(source="entry-point-test"),),

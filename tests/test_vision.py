@@ -296,14 +296,14 @@ def test_binarize() -> None:
     result = ImagePreprocessor().binarize(image)
 
     assert result.mode == "L"
-    assert list(result.getdata()) == [0, 255, 255]
+    assert list(result.get_flattened_data()) == [0, 255, 255]
 
 
 def test_original_image_unchanged() -> None:
     """All preprocessing operations leave the caller's image untouched."""
     image = Image.new("RGB", (2, 1))
     image.putdata([(20, 40, 60), (180, 200, 220)])
-    original_pixels = list(image.getdata())
+    original_pixels = list(image.get_flattened_data())
     preprocessor = ImagePreprocessor()
 
     preprocessor.to_grayscale(image)

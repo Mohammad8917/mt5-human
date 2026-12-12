@@ -1,1 +1,173 @@
-"""Vision tests will be added with the recognition implementation."""
+"""Tests for Tesseract-based image text recognition.
+
+Responsibility: Verify OCR extraction, confidence filtering, and failure handling.
+Version: v1.00
+Python: 3.13.17+
+"""
+
+from pathlib import Path
+
+import pytesseract
+import pytest
+from PIL import Image, ImageDraw, ImageFont
+from pytesseract.pytesseract import TesseractNotFoundError
+
+from mt5_human.contracts.observations import Observation
+from mt5_human.vision.text_recognition import TextRecognition
+
+
+def _require_tesseract(language: str) -> None:
+    """Skip integration tests when the required local OCR engine is unavailable."""
+    try:
+        languages = pytesseract.get_languages(config="")
+    except (TesseractNotFoundError, OSError) as error:
+        pytest.skip(f"Tesseract is unavailable: {error}")
+    if language not in languages:
+        pytest.skip(f"Tesseract language data is unavailable: {language}")
+
+
+def _font_path() -> Path:
+    """Find a commonly installed font suitable for generated OCR fixtures."""
+    candidates = (
+        Path("C:/Windows/Fonts/arial.ttf"),
+        Path("C:/Windows/Fonts/segoeui.ttf"),
+        Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+        Path("/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf"),
+    )
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    pytest.skip("No suitable TrueType font is installed")
+
+
+def _make_text_image(path: Path, text: str, *, size: int = 100) -> Path:
+    """Create a high-contrast image fixture using a system TrueType font."""
+    image = Image.new("RGB", (1000, 240), "white")
+    draw = ImageDraw.Draw(image)
+    font = ImageFont.truetype(str(_font_path()), size=size)
+    draw.text((30, 45), text, fill="black", font=font)
+    image.save(path)
+    return path
+
+
+def test_ocr_success(tmp_path: Path) -> None:
+    """A simple English image produces recognized text and positive confidence."""
+    _require_tesseract("eng")
+    image_path = _make_text_image(tmp_path / "english.png", "TEST")
+    result = TextRecognition().extract_text(image_path, lang="eng")
+
+    assert isinstance(result, Observation)
+    assert result.confidence > 0.0
+    assert "TEST" in " ".join(result.data["texts"]).upper()
+
+
+def test_ocr_nonexistent_file(tmp_path: Path) -> None:
+    """A missing image returns a zero-confidence observation."""
+    result = TextRecognition().extract_text(tmp_path / "missing.png")
+
+    assert result.confidence == 0.0
+    assert result.data == {"texts": [], "raw_count": 0}
+
+
+def test_ocr_empty_image(tmp_path: Path) -> None:
+    """A blank image returns no recognized words and zero confidence."""
+    _require_tesseract("eng")
+    image_path = tmp_path / "blank.png"
+    Image.new("RGB", (800, 300), "white").save(image_path)
+
+    result = TextRecognition().extract_text(image_path, lang="eng")
+
+    assert result.confidence == 0.0
+    assert result.data["texts"] == []
+    assert result.data["raw_count"] == 0
+
+
+def test_confidence_threshold_filters(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Only words meeting the normalized confidence threshold are returned."""
+    image_path = tmp_path / "threshold.png"
+    Image.new("RGB", (100, 50), "white").save(image_path)
+
+    def fake_image_to_data(
+        image: Image.Image,
+        *,
+        lang: str,
+        output_type: object,
+    ) -> dict[str, list[str]]:
+        del image, lang, output_type
+        return {"text": ["LOW", "HIGH", ""], "conf": ["20", "90", "-1"]}
+
+    monkeypatch.setattr(
+        "mt5_human.vision.text_recognition.pytesseract.image_to_data",
+        fake_image_to_data,
+    )
+
+    result = TextRecognition().extract_text(
+        image_path,
+        confidence_threshold=0.8,
+        lang="eng",
+    )
+
+    assert result.data["texts"] == ["HIGH"]
+    assert result.data["raw_count"] == 2
+    assert result.confidence == pytest.approx(0.9)
+
+
+def test_observation_source_set(tmp_path: Path) -> None:
+    """The observation source identifies the OCR image filename."""
+    image_path = tmp_path / "terminal.png"
+    Image.new("RGB", (100, 50), "white").save(image_path)
+
+    result = TextRecognition().extract_text(image_path)
+
+    assert result.source == "ocr:terminal.png"
+
+
+def test_observation_data_structure(tmp_path: Path) -> None:
+    """The observation data contains recognized texts and the raw token count."""
+    image_path = tmp_path / "structure.png"
+    Image.new("RGB", (100, 50), "white").save(image_path)
+
+    result = TextRecognition().extract_text(image_path)
+
+    assert set(result.data) == {"texts", "raw_count"}
+    assert isinstance(result.data["texts"], list)
+    assert isinstance(result.data["raw_count"], int)
+
+
+def test_ocr_persian_language(tmp_path: Path) -> None:
+    """Persian OCR uses the real Tesseract fas language model."""
+    _require_tesseract("fas")
+    image_path = _make_text_image(tmp_path / "persian.png", "سلام دنیا", size=110)
+
+    result = TextRecognition().extract_text(
+        image_path,
+        confidence_threshold=0.1,
+        lang="fas",
+    )
+
+    assert result.confidence > 0.0
+    assert result.data["texts"]
+
+
+def test_invalid_confidence_threshold_returns_failure(tmp_path: Path) -> None:
+    """An out-of-range confidence threshold is reported as an OCR failure."""
+    image_path = tmp_path / "invalid-threshold.png"
+    Image.new("RGB", (100, 50), "white").save(image_path)
+
+    result = TextRecognition().extract_text(image_path, confidence_threshold=1.5)
+
+    assert result.confidence == 0.0
+    assert result.data == {"texts": [], "raw_count": 0}
+
+
+def test_tesseract_path_is_configurable(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An explicit executable path is passed to pytesseract configuration."""
+    monkeypatch.setattr(pytesseract.pytesseract, "tesseract_cmd", "tesseract")
+
+    recognizer = TextRecognition(Path("tools") / "tesseract.exe")
+
+    assert recognizer.tesseract_cmd == str(Path("tools") / "tesseract.exe")
+    assert pytesseract.pytesseract.tesseract_cmd == recognizer.tesseract_cmd

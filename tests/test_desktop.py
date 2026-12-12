@@ -381,6 +381,27 @@ def test_find_mt5_window_rejects_multiple_windows_from_configured_executable(
         WindowManager().find_mt5_window()
 
 
+
+def test_find_mt5_window_fails_closed_when_process_path_is_unavailable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An inaccessible candidate process is never accepted from its title alone."""
+    candidate = SimpleNamespace(title="MetaTrader 5", _hWnd=321)
+    monkeypatch.setattr(WindowManager, "_window_process_id", staticmethod(lambda hwnd: 456))
+
+    def fail_path(process_id: int) -> Path:
+        raise OSError("process query access denied")
+
+    monkeypatch.setattr(WindowManager, "_process_executable_path", staticmethod(fail_path))
+    monkeypatch.setitem(
+        sys.modules,
+        "pygetwindow",
+        SimpleNamespace(getWindowsWithTitle=lambda title: [candidate]),
+    )
+
+    with pytest.raises(RuntimeError, match="refusing title-only selection"):
+        WindowManager().find_mt5_window()
+
 def test_find_mt5_window_fails_closed_without_native_handle(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -747,6 +768,62 @@ def test_is_active_rejects_reused_handle_owned_by_different_process(
             720,
             window_handle=321,
             process_id=456,
+        )
+    )
+
+
+def test_is_active_fails_closed_when_process_identity_cannot_be_verified(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A native process-inspection error cannot authorize foreground identity."""
+    active = SimpleNamespace(title="MetaTrader 5", _hWnd=321)
+
+    def fail_process_lookup(handle: int) -> int:
+        raise OSError("process query access denied")
+
+    monkeypatch.setattr(
+        WindowManager,
+        "_window_process_id",
+        staticmethod(fail_process_lookup),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "pygetwindow",
+        SimpleNamespace(getActiveWindow=lambda: active),
+    )
+
+    assert not WindowFocus().is_active(
+        WindowInfo(
+            "MetaTrader 5",
+            10,
+            20,
+            1280,
+            720,
+            window_handle=321,
+            process_id=456,
+        )
+    )
+
+
+def test_is_active_rejects_window_without_verified_process_id(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A matching handle without a stored PID is insufficient for focus checks."""
+    active = SimpleNamespace(title="MetaTrader 5", _hWnd=321)
+    monkeypatch.setitem(
+        sys.modules,
+        "pygetwindow",
+        SimpleNamespace(getActiveWindow=lambda: active),
+    )
+
+    assert not WindowFocus().is_active(
+        WindowInfo(
+            "MetaTrader 5",
+            10,
+            20,
+            1280,
+            720,
+            window_handle=321,
         )
     )
 

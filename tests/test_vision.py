@@ -432,7 +432,7 @@ def test_ocr_engine_failure_is_not_reported_as_empty_success(
 
     def fail_ocr(*args: object, **kwargs: object) -> None:
         del args, kwargs
-        raise TesseractNotFoundError("tesseract executable unavailable")
+        raise TesseractNotFoundError()
 
     monkeypatch.setattr(
         "mt5_human.vision.text_recognition.pytesseract.image_to_data",

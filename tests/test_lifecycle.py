@@ -46,6 +46,14 @@ def test_start_is_idempotent() -> None:
     assert lifecycle.get_state() is LifecycleState.RUNNING
 
 
+def test_start_exclusive_rejects_an_already_running_application() -> None:
+    lifecycle = Lifecycle()
+
+    assert lifecycle.start_exclusive() is True
+    assert lifecycle.start_exclusive() is False
+    assert lifecycle.get_state() is LifecycleState.RUNNING
+
+
 def test_stop_is_idempotent() -> None:
     lifecycle = Lifecycle()
 

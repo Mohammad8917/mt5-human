@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from mt5_human.core.observation_pipeline import ObservationPipeline
 from mt5_human.contracts.observations import Observation
+from mt5_human.core.observation_pipeline import ObservationPipeline
 from mt5_human.storage import database
 from mt5_human.storage.analysis_repository import AnalysisRepository
 from mt5_human.storage.observation_repository import ObservationRepository
@@ -23,17 +23,25 @@ def test_pipeline_processes_and_persists_image_end_to_end(
     image_path = tmp_path / "mt5.png"
     image_path.write_bytes(b"fake-image-content")
     monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "pipeline.db")
-
-    pipeline = ObservationPipeline()
     ocr_result = Observation(
         source="ocr:mt5.png",
         confidence=0.91,
         data={"texts": ["Metagold-Server", "XAUUSD", "M5"]},
     )
-    pipeline._text_recognition.extract_text = (
-        lambda path, confidence_threshold, lang: ocr_result
-    )
 
+    class FakeTextRecognition:
+        def extract_text(
+            self,
+            path: Path,
+            confidence_threshold: float,
+            lang: str,
+        ) -> Observation:
+            assert path == image_path
+            assert confidence_threshold == 0.5
+            assert lang == "fas+eng"
+            return ocr_result
+
+    pipeline = ObservationPipeline(text_recognition=FakeTextRecognition())  # type: ignore[arg-type]
     report = pipeline.process(image_path)
 
     assert len(report.observations) == 2

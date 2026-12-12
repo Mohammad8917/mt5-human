@@ -10,7 +10,7 @@ import sys
 from dataclasses import FrozenInstanceError
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, Self
 
 import pytest
 
@@ -97,7 +97,7 @@ def test_screen_capture_saves_png_for_exact_window_region(
     screenshot = SimpleNamespace(rgb=b"pixel-data", size=(800, 600))
 
     class FakeCapture:
-        def __enter__(self) -> "FakeCapture":
+        def __enter__(self) -> Self:
             return self
 
         def __exit__(self, *args: object) -> None:
@@ -135,7 +135,7 @@ def test_screen_capture_returns_none_and_logs_on_capture_error(
     """A capture failure is logged and represented by None."""
 
     class FakeCapture:
-        def __enter__(self) -> "FakeCapture":
+        def __enter__(self) -> Self:
             return self
 
         def __exit__(self, *args: object) -> None:

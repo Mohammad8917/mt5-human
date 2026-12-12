@@ -6,7 +6,7 @@ Python: 3.13.17+
 """
 
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import mss
@@ -31,7 +31,7 @@ class ScreenCapture:
                 raise ValueError("Window dimensions must be positive")
 
             self._output_dir.mkdir(parents=True, exist_ok=True)
-            timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S_%fZ")
+            timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S_%fZ")
             output_path = self._output_dir / f"mt5_{timestamp}.png"
             region = {
                 "left": window.left,

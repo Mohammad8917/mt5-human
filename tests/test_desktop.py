@@ -5,6 +5,7 @@ Version: v1.00
 Python: 3.13.17+
 """
 
+import ctypes
 import logging
 import sys
 from dataclasses import FrozenInstanceError
@@ -58,6 +59,50 @@ def test_find_mt5_window_returns_window_info(monkeypatch: pytest.MonkeyPatch) ->
     result = WindowManager().find_mt5_window()
 
     assert result == WindowInfo("Broker - MetaTrader 5", 10, 20, 1280, 720)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="native DPI APIs require Windows")
+def test_find_mt5_window_uses_native_physical_geometry_and_dpi(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Native Windows geometry is returned in physical pixels with its DPI scale."""
+    from ctypes import wintypes
+
+    from mt5_human.desktop import window_manager as window_manager_module
+
+    class FakeUser32:
+        def SetProcessDpiAwarenessContext(self, context: object) -> int:
+            return 1
+
+        def GetWindowRect(self, handle: object, pointer: object) -> int:
+            rect = ctypes.cast(pointer, ctypes.POINTER(wintypes.RECT)).contents
+            rect.left = 40
+            rect.top = 60
+            rect.right = 1640
+            rect.bottom = 960
+            return 1
+
+        def GetDpiForWindow(self, handle: object) -> int:
+            return 144
+
+    monkeypatch.setattr(
+        window_manager_module.ctypes,
+        "windll",
+        SimpleNamespace(user32=FakeUser32()),
+        raising=False,
+    )
+    window = SimpleNamespace(title="MetaTrader 5", _hWnd=321)
+    monkeypatch.setitem(
+        sys.modules,
+        "pygetwindow",
+        SimpleNamespace(getWindowsWithTitle=lambda title: [window]),
+    )
+
+    result = WindowManager().find_mt5_window()
+
+    assert result == WindowInfo(
+        "MetaTrader 5", 40, 60, 1600, 900, dpi_scale=1.5, window_handle=321
+    )
 
 
 def test_find_mt5_window_passes_custom_title(
@@ -165,6 +210,57 @@ def test_screen_capture_rejects_window_outside_virtual_desktop(
     assert "not fully inside the virtual desktop" in caplog.text
 
 
+def test_screen_capture_rejects_missing_virtual_monitor(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    class FakeCapture:
+        monitors: list[dict[str, int]] = []
+
+        def __enter__(self) -> Self:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+    monkeypatch.setattr("mt5_human.desktop.screen_capture.mss.mss", FakeCapture)
+    with caplog.at_level(logging.ERROR):
+        result = ScreenCapture(tmp_path).capture_window(
+            WindowInfo("MetaTrader 5", 0, 0, 800, 600)
+        )
+
+    assert result is None
+    assert "did not report a virtual desktop" in caplog.text
+
+
+def test_screen_capture_rejects_mismatched_image_dimensions(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    class FakeCapture:
+        monitors = [{"left": 0, "top": 0, "width": 1920, "height": 1080}]
+
+        def __enter__(self) -> Self:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def grab(self, region: dict[str, int]) -> SimpleNamespace:
+            return SimpleNamespace(rgb=b"pixels", size=(400, 300))
+
+    monkeypatch.setattr("mt5_human.desktop.screen_capture.mss.mss", FakeCapture)
+    with caplog.at_level(logging.ERROR):
+        result = ScreenCapture(tmp_path).capture_window(
+            WindowInfo("MetaTrader 5", 0, 0, 800, 600)
+        )
+
+    assert result is None
+    assert "dimensions do not match" in caplog.text
+
+
 def test_screen_capture_returns_none_and_logs_on_capture_error(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -214,6 +310,14 @@ def test_screen_capture_rejects_non_positive_dimensions(
 def test_desktop_state_rejects_non_positive_dimensions() -> None:
     with pytest.raises(ValueError, match="screen_width must be positive"):
         DesktopState(screen_width=0, screen_height=1080)
+
+
+def test_desktop_state_rejects_incomplete_monitor_metadata() -> None:
+    with pytest.raises(ValueError, match="monitor metadata is incomplete"):
+        DesktopState.from_monitor(
+            {"left": 0, "top": 0, "width": 1920},
+            WindowInfo("MetaTrader 5", 0, 0, 800, 600),
+        )
 
 
 def test_desktop_state_rejects_naive_timestamp() -> None:

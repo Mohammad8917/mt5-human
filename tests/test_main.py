@@ -132,7 +132,7 @@ def test_main_stops_when_mt5_window_is_not_found(
 
     class FakeWindowManager:
         def find_mt5_window(self, title: str) -> None:
-            return None
+            pass
 
     class FakeApplication:
         def __init__(self) -> None:
@@ -287,7 +287,7 @@ def test_capture_live_terminal_stops_when_screenshot_fails(
             pass
 
         def capture_window(self, window: object) -> None:
-            return None
+            pass
 
     monkeypatch.setattr(main_module, "WindowManager", FakeWindowManager)
     monkeypatch.setattr(main_module, "WindowFocus", FakeWindowFocus)

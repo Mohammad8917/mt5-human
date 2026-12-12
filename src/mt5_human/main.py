@@ -80,7 +80,7 @@ def main() -> None:
     application = Application()
     desktop_settings = application.config.get("desktop", {})
     if not isinstance(desktop_settings, dict):
-        raise ValueError("Configuration section 'desktop' must be a mapping")
+        raise TypeError("Configuration section 'desktop' must be a mapping")
 
     terminal_path = Path(
         _required_setting(

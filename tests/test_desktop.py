@@ -137,6 +137,34 @@ def test_screen_capture_saves_png_for_exact_window_region(
     assert capture.desktop_state.window_info == window
 
 
+def test_screen_capture_rejects_window_outside_virtual_desktop(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    class FakeCapture:
+        monitors = [{"left": 0, "top": 0, "width": 1920, "height": 1080}]
+
+        def __enter__(self) -> Self:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def grab(self, region: dict[str, int]) -> Any:
+            raise AssertionError("off-screen windows must not be captured")
+
+    monkeypatch.setattr("mt5_human.desktop.screen_capture.mss.mss", FakeCapture)
+    capture = ScreenCapture(tmp_path)
+
+    with caplog.at_level(logging.ERROR):
+        result = capture.capture_window(WindowInfo("MetaTrader 5", 1800, 100, 800, 600))
+
+    assert result is None
+    assert capture.desktop_state is None
+    assert "not fully inside the virtual desktop" in caplog.text
+
+
 def test_screen_capture_returns_none_and_logs_on_capture_error(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,

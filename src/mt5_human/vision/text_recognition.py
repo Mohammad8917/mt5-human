@@ -61,6 +61,16 @@ class TextRecognition:
             with Image.open(path) as source_image:
                 image = source_image.convert("RGB")
 
+            # A uniform image contains no visual information to recognize.
+            # Check this before OCR so aggressive segmentation modes cannot
+            # turn blank backgrounds into hallucinated low-confidence tokens.
+            if all(low == high for low, high in image.getextrema()):
+                return Observation(
+                    source=source,
+                    confidence=0.0,
+                    data={"texts": [], "raw_count": 0},
+                )
+
             # PSM 6 is suitable for normal multi-line terminal regions.
             # Some single-line RTL text (notably Persian) is not segmented
             # by that mode at all. Retry with PSM 13 only when segmentation

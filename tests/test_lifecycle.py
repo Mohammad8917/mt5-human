@@ -9,6 +9,7 @@ import builtins
 from pathlib import Path
 
 from mt5_human.core.lifecycle import Lifecycle, LifecycleState
+from mt5_human.core.state_manager import AppState, StateManager
 
 
 def test_initial_state_is_stopped() -> None:
@@ -65,6 +66,20 @@ def test_get_state_returns_current() -> None:
 
     lifecycle.stop()
 
+    assert lifecycle.get_state() is LifecycleState.STOPPED
+
+
+def test_lifecycle_and_state_manager_share_one_source_of_truth() -> None:
+    state_manager = StateManager()
+    lifecycle = Lifecycle(state_manager)
+
+    lifecycle.start()
+    assert state_manager.get_state() is AppState.RUNNING
+    assert lifecycle.get_state() is LifecycleState.RUNNING
+
+    state_manager.set_state(AppState.ERROR)
+    lifecycle.stop()
+    assert state_manager.get_state() is AppState.ERROR
     assert lifecycle.get_state() is LifecycleState.STOPPED
 
 

@@ -6,11 +6,11 @@ Python: 3.13.17+
 """
 
 import sqlite3
-
-import pytest
 from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import MagicMock
+
+import pytest
 
 from mt5_human.contracts.evidence import VisualEvidence
 from mt5_human.contracts.observations import Observation

@@ -6,6 +6,7 @@ Python: 3.13.17+
 """
 
 from mt5_human.contracts.observations import Observation
+from mt5_human.desktop.desktop_state import DesktopState
 from mt5_human.desktop.window_manager import WindowInfo
 from mt5_human.storage.observation_repository import ObservationRepository
 
@@ -37,6 +38,18 @@ class TerminalPanel:
         print(f"  width={window.width}")
         print(f"  height={window.height}")
         print(f"  dpi_scale={window.dpi_scale}")
+
+    def show_desktop_state(self, state: DesktopState | None) -> None:
+        """Display virtual desktop dimensions and origin from the capture snapshot."""
+        if state is None:
+            print("Desktop state unavailable.")
+            return
+        print("Desktop state:")
+        print(f"  screen_left={state.screen_left}")
+        print(f"  screen_top={state.screen_top}")
+        print(f"  screen_width={state.screen_width}")
+        print(f"  screen_height={state.screen_height}")
+        print(f"  dpi_scale={state.dpi_scale}")
 
     def show_recent_observations(self, limit: int = 5) -> None:
         """Print up to limit most recent observations, newest first."""

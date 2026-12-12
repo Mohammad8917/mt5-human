@@ -33,11 +33,13 @@ class Configuration:
             return {}
 
         if not isinstance(loaded_config, dict):
-            raise ValueError("Configuration root must be a YAML mapping")
+            raise TypeError("Configuration root must be a YAML mapping")
 
         app_config = loaded_config.get("app")
-        if not isinstance(app_config, dict):
+        if app_config is None:
             raise ValueError("Required configuration section 'app' is missing")
+        if not isinstance(app_config, dict):
+            raise TypeError("Configuration section 'app' must be a mapping")
 
         for field in ("name", "version"):
             value = app_config.get(field)

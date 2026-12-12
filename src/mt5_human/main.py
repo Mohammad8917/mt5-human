@@ -8,6 +8,7 @@ Python: 3.13.17+
 import logging
 import time
 from pathlib import Path
+from typing import Any
 
 from mt5_human.core.application import Application
 from mt5_human.desktop.screen_capture import ScreenCapture
@@ -17,21 +18,27 @@ from mt5_human.desktop.window_manager import WindowManager
 
 logger = logging.getLogger(__name__)
 
-# Match the broker text visible in the user's current MT5 window title.
-MT5_WINDOW_TITLE = "Metagold-Server"
+DEFAULT_TERMINAL_PATH = Path(
+    r"C:\Program Files\MetaTrader 5\terminal64.exe"
+)
+DEFAULT_WINDOW_TITLE = "MetaTrader 5"
+DEFAULT_SCREENSHOT_DIRECTORY = Path("data/screenshots")
 WINDOW_START_TIMEOUT_SECONDS = 30.0
 WINDOW_POLL_INTERVAL_SECONDS = 0.5
 
 
-def _capture_live_terminal() -> Path:
-    """Wait for the real MT5 window, maximize it, and save a screenshot."""
+def _capture_live_terminal(
+    window_title: str,
+    screenshot_directory: Path,
+) -> Path:
+    """Wait for the configured MT5 window, maximize it, and save a screenshot."""
     manager = WindowManager()
     focus = WindowFocus()
     deadline = time.monotonic() + WINDOW_START_TIMEOUT_SECONDS
     window = None
 
     while time.monotonic() < deadline:
-        window = manager.find_mt5_window(MT5_WINDOW_TITLE)
+        window = manager.find_mt5_window(window_title)
         if window is not None:
             break
         time.sleep(WINDOW_POLL_INTERVAL_SECONDS)
@@ -47,11 +54,11 @@ def _capture_live_terminal() -> Path:
         raise SystemExit("MT5 window did not become the foreground window")
 
     # Refresh the geometry after maximizing; capture must use the new bounds.
-    window = manager.find_mt5_window(MT5_WINDOW_TITLE)
+    window = manager.find_mt5_window(window_title)
     if window is None:
         raise SystemExit("MT5 window disappeared before screenshot capture")
 
-    image_path = ScreenCapture().capture_window(window)
+    image_path = ScreenCapture(screenshot_directory).capture_window(window)
     if image_path is None:
         raise SystemExit("Unable to capture the MT5 window")
 
@@ -60,13 +67,46 @@ def _capture_live_terminal() -> Path:
     return image_path
 
 
+def _required_setting(settings: dict[str, Any], key: str, default: str) -> str:
+    """Return a non-empty string setting or fail before starting external tools."""
+    value = settings.get(key, default)
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"Configuration setting '{key}' must be a non-empty string")
+    return value
+
+
 def main() -> None:
-    """Launch MT5 if needed, capture its live window, and analyze the image."""
-    if not TerminalLauncher().launch():
+    """Launch MT5, capture its configured window, and analyze the captured image."""
+    application = Application()
+    desktop_settings = application.config.get("desktop", {})
+    if not isinstance(desktop_settings, dict):
+        raise ValueError("Configuration section 'desktop' must be a mapping")
+
+    terminal_path = Path(
+        _required_setting(
+            desktop_settings,
+            "terminal_executable",
+            str(DEFAULT_TERMINAL_PATH),
+        )
+    )
+    window_title = _required_setting(
+        desktop_settings,
+        "window_title",
+        DEFAULT_WINDOW_TITLE,
+    )
+    screenshot_directory = Path(
+        _required_setting(
+            desktop_settings,
+            "screenshot_directory",
+            str(DEFAULT_SCREENSHOT_DIRECTORY),
+        )
+    )
+
+    if not TerminalLauncher(terminal_path).launch():
         raise SystemExit("Unable to start or verify the MetaTrader 5 terminal")
 
-    image_path = _capture_live_terminal()
-    report = Application().run(image_path)
+    image_path = _capture_live_terminal(window_title, screenshot_directory)
+    report = application.run(image_path)
     print(f"MT5_ANALYSIS={report.conclusion}")
 
 

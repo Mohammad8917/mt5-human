@@ -1,6 +1,6 @@
 """Manage foreground focus for an MT5 desktop window.
 
-Responsibility: Check and activate the specified MT5 window without input events.
+Responsibility: Activate and maximize the specified MT5 window without input events.
 Version: v1.00
 Python: 3.13.17+
 """
@@ -15,12 +15,11 @@ logger = logging.getLogger(__name__)
 
 
 class WindowFocus:
-    """Check and activate an existing desktop window."""
+    """Check, activate, and maximize an existing desktop window."""
 
     @staticmethod
     def _matches(window: Any, info: WindowInfo) -> bool:
         """Return whether the window title identifies the supplied MT5 window."""
-        # Window geometry can change after WindowInfo was captured.
         return window.title == info.title
 
     def is_active(self, window: WindowInfo) -> bool:
@@ -34,16 +33,12 @@ class WindowFocus:
             return False
 
     def activate(self, window: WindowInfo) -> bool:
-        """Bring the matching window to the foreground without sending input."""
+        """Bring the matching window to the foreground and maximize it."""
         try:
             pygetwindow: Any = import_module("pygetwindow")
             windows = pygetwindow.getWindowsWithTitle(window.title)
             target = next(
-                (
-                    candidate
-                    for candidate in windows
-                    if self._matches(candidate, window)
-                ),
+                (candidate for candidate in windows if self._matches(candidate, window)),
                 None,
             )
             if target is None:
@@ -51,7 +46,10 @@ class WindowFocus:
                 return False
 
             target.activate()
+            maximize = getattr(target, "maximize", None)
+            if callable(maximize):
+                maximize()
             return True
         except Exception:
-            logger.exception("Failed to activate the MT5 window: %s", window.title)
+            logger.exception("Failed to activate or maximize the MT5 window: %s", window.title)
             return False

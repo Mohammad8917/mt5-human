@@ -19,7 +19,9 @@ class TerminalPanel:
     ) -> None:
         """Create the panel with an optional observation repository."""
         self._observation_repository = (
-            observation_repository or ObservationRepository()
+            observation_repository
+            if observation_repository is not None
+            else ObservationRepository()
         )
 
     def show_window_info(self, window: WindowInfo | None) -> None:
@@ -43,7 +45,9 @@ class TerminalPanel:
         observations: list[Observation] = (
             self._observation_repository.get_all()
         )
-        recent_observations = list(reversed(observations[-limit:])) if limit else []
+        recent_observations = (
+            list(reversed(observations[-limit:])) if limit else []
+        )
 
         if not recent_observations:
             print("No stored observations.")

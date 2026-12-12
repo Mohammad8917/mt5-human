@@ -5,7 +5,6 @@ Version: v1.00
 Python: 3.13.17+
 """
 
-import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -41,7 +40,6 @@ def test_process_is_running_recognizes_terminal64(monkeypatch) -> None:
 
 
 def test_resolve_executable_uses_configured_existing_path(
-    monkeypatch,
     tmp_path: Path,
 ) -> None:
     executable = tmp_path / "terminal64.exe"

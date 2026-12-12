@@ -10,6 +10,7 @@ from pathlib import Path
 
 from mt5_human.contracts.evidence import VisualEvidence
 from mt5_human.contracts.observations import Observation
+from mt5_human.desktop.desktop_state import DesktopState
 from mt5_human.desktop.window_manager import WindowInfo
 from mt5_human.intelligence.reasoning.analysis_report import AnalysisReport
 from mt5_human.interface import AnalysisPanel, Dashboard, TerminalPanel
@@ -119,6 +120,33 @@ def test_show_window_info(capsys) -> None:
     assert "width=1280" in output
     assert "height=720" in output
     assert "dpi_scale=1.0" in output
+
+
+def test_show_desktop_state(capsys) -> None:
+    panel = TerminalPanel(
+        observation_repository=FakeObservationRepository()
+    )
+    state = DesktopState(
+        screen_width=1920,
+        screen_height=1080,
+        screen_left=-1920,
+        screen_top=0,
+        dpi_scale=1.5,
+    )
+
+    panel.show_desktop_state(state)
+
+    output = capsys.readouterr().out
+    assert "screen_left=-1920" in output
+    assert "screen_width=1920" in output
+    assert "screen_height=1080" in output
+    assert "dpi_scale=1.5" in output
+
+
+def test_show_desktop_state_none(capsys) -> None:
+    panel = TerminalPanel(observation_repository=FakeObservationRepository())
+    panel.show_desktop_state(None)
+    assert "Desktop state unavailable." in capsys.readouterr().out
 
 
 def test_show_window_info_none(capsys) -> None:

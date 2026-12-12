@@ -16,7 +16,7 @@ from mt5_human.contracts.observations import Observation
 from mt5_human.desktop.window_manager import WindowInfo
 from mt5_human.vision.coordinate_mapper import CoordinateMapper
 from mt5_human.vision.image_preprocessor import ImagePreprocessor
-from mt5_human.vision.text_recognition import TextRecognition
+from mt5_human.vision.text_recognition import OCRExecutionError, TextRecognition
 
 
 def _require_tesseract(language: str) -> None:
@@ -378,3 +378,66 @@ def test_coordinate_mapper_round_trip() -> None:
 def test_coordinate_mapper_init() -> None:
     """The coordinate mapper can be constructed without configuration."""
     assert isinstance(CoordinateMapper(), CoordinateMapper)
+
+
+
+def test_ocr_preprocesses_image_before_calling_tesseract(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """OCR receives a grayscale image while the original evidence stays intact."""
+    image_path = tmp_path / "preprocessed.png"
+    fixture = Image.new("RGB", (100, 50), "white")
+    ImageDraw.Draw(fixture).point((10, 10), fill="black")
+    fixture.save(image_path)
+    received_modes: list[str] = []
+
+    def fake_image_to_data(
+        image: Image.Image,
+        *,
+        lang: str,
+        config: str,
+        output_type: object,
+    ) -> dict[str, list[str]]:
+        del lang, config, output_type
+        received_modes.append(image.mode)
+        return {"text": ["XAUUSD"], "conf": ["95"]}
+
+    monkeypatch.setattr(
+        "mt5_human.vision.text_recognition.pytesseract.image_to_data",
+        fake_image_to_data,
+    )
+
+    result = TextRecognition().extract_text(
+        image_path,
+        confidence_threshold=0.5,
+        lang="eng",
+    )
+
+    assert received_modes == ["L"]
+    assert result.data["texts"] == ["XAUUSD"]
+    with Image.open(image_path) as original:
+        assert original.mode == "RGB"
+
+
+def test_ocr_engine_failure_is_not_reported_as_empty_success(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Tesseract execution failures propagate as explicit OCR failures."""
+    image_path = tmp_path / "engine-failure.png"
+    fixture = Image.new("RGB", (100, 50), "white")
+    ImageDraw.Draw(fixture).point((10, 10), fill="black")
+    fixture.save(image_path)
+
+    def fail_ocr(*args: object, **kwargs: object) -> None:
+        del args, kwargs
+        raise TesseractNotFoundError("tesseract executable unavailable")
+
+    monkeypatch.setattr(
+        "mt5_human.vision.text_recognition.pytesseract.image_to_data",
+        fail_ocr,
+    )
+
+    with pytest.raises(OCRExecutionError, match="OCR engine could not process"):
+        TextRecognition().extract_text(image_path, lang="eng")

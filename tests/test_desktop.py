@@ -278,7 +278,7 @@ def test_is_active_returns_false_when_inactive(
 
 
 def test_activate_calls_window_activate(monkeypatch: pytest.MonkeyPatch) -> None:
-    """activate calls only the matching pygetwindow window's activate method."""
+    """activate and maximize the matching pygetwindow window."""
     calls: list[str] = []
     target = SimpleNamespace(
         title="MetaTrader 5",
@@ -287,6 +287,7 @@ def test_activate_calls_window_activate(monkeypatch: pytest.MonkeyPatch) -> None
         width=1280,
         height=720,
         activate=lambda: calls.append("activate"),
+        maximize=lambda: calls.append("maximize"),
     )
     monkeypatch.setitem(
         sys.modules,
@@ -297,7 +298,7 @@ def test_activate_calls_window_activate(monkeypatch: pytest.MonkeyPatch) -> None
     result = WindowFocus().activate(WindowInfo("MetaTrader 5", 10, 20, 1280, 720))
 
     assert result is True
-    assert calls == ["activate"]
+    assert calls == ["activate", "maximize"]
 
 
 def test_activate_returns_false_on_error(

@@ -20,7 +20,7 @@ class WindowFocus:
 
     @staticmethod
     def _matches(window: Any, info: WindowInfo) -> bool:
-        """Return whether a pygetwindow window matches the supplied metadata."""
+        """Return whether the window title identifies the supplied MT5 window."""
         # Window geometry can change after WindowInfo was captured.
         return window.title == info.title
 
@@ -40,7 +40,11 @@ class WindowFocus:
             pygetwindow: Any = import_module("pygetwindow")
             windows = pygetwindow.getWindowsWithTitle(window.title)
             target = next(
-                (candidate for candidate in windows if self._matches(candidate, window)),
+                (
+                    candidate
+                    for candidate in windows
+                    if self._matches(candidate, window)
+                ),
                 None,
             )
             if target is None:

@@ -1,6 +1,6 @@
 """Tests for SQLite storage components.
 
-Responsibility: Verify SQLite connection and Observation repository behavior.
+Responsibility: Verify SQLite connections and evidence repository behavior.
 Version: v1.00
 Python: 3.13.17+
 """
@@ -114,7 +114,6 @@ def test_data_json_serialization(tmp_path, monkeypatch) -> None:
 
     assert restored is not None
     assert restored.data == data
-
 
 
 def test_save_screenshot_evidence(tmp_path, monkeypatch) -> None:

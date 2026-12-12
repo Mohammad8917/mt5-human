@@ -82,6 +82,17 @@ def test_symbol_formats(reader: ChartReader, text: str, expected: str) -> None:
     assert result.data["symbol"] == expected
 
 
+def test_market_pair_is_preferred_over_broker_window_labels(
+    reader: ChartReader,
+) -> None:
+    result = reader.read_chart(
+        make_ocr("Metagold-Server Demo Account XAUUSD M5")
+    )
+
+    assert result.data["symbol"] == "XAUUSD"
+    assert result.data["timeframe"] == "M5"
+
+
 @pytest.mark.parametrize(
     "timeframe",
     ["M1", "M5", "M15", "M30", "H1", "H4", "D1", "W1", "MN"],

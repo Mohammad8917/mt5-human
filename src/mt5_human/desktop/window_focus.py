@@ -1,6 +1,6 @@
-"""Manage foreground focus for an MT5 desktop window.
+"""Manage foreground focus for an identified MT5 desktop window.
 
-Responsibility: Check and activate the specified MT5 window without input events.
+Responsibility: Check and activate the verified MT5 HWND/PID without input events.
 Version: v1.00
 Python: 3.13.17+
 """
@@ -9,24 +9,37 @@ import logging
 from importlib import import_module
 from typing import Any
 
-from mt5_human.desktop.window_manager import WindowInfo
+from mt5_human.desktop.window_manager import WindowInfo, WindowManager
 
 logger = logging.getLogger(__name__)
 
 
 class WindowFocus:
-    """Check and activate an existing desktop window."""
+    """Check and activate the exact native window returned by WindowManager."""
 
     @staticmethod
     def _matches(window: Any, info: WindowInfo) -> bool:
-        """Match by native handle when available, otherwise by exact title."""
-        # Native identity is stable while geometry changes after maximizing.
+        """Match native handle and, when available, its owning process ID."""
         if info.window_handle is not None:
-            return getattr(window, "_hWnd", None) == info.window_handle
+            if getattr(window, "_hWnd", None) != info.window_handle:
+                return False
+            if info.process_id is not None:
+                try:
+                    return (
+                        WindowManager._window_process_id(info.window_handle)
+                        == info.process_id
+                    )
+                except (OSError, RuntimeError):
+                    logger.exception("Unable to verify the MT5 window process identity")
+                    return False
+            return True
+
+        # Compatibility for callers constructing WindowInfo manually. The live
+        # application path always receives a verified HWND/PID from WindowManager.
         return window.title == info.title
 
     def is_active(self, window: WindowInfo) -> bool:
-        """Return whether the supplied window is currently in the foreground."""
+        """Return whether the supplied native window is currently foreground."""
         try:
             pygetwindow: Any = import_module("pygetwindow")
             active_window = pygetwindow.getActiveWindow()
@@ -36,22 +49,23 @@ class WindowFocus:
             return False
 
     def activate(self, window: WindowInfo) -> bool:
-        """Bring the matching window to the foreground without sending input."""
+        """Bring the exact matching native window to the foreground."""
         try:
             pygetwindow: Any = import_module("pygetwindow")
             windows = pygetwindow.getWindowsWithTitle(window.title)
-            target = next(
-                (
-                    candidate
-                    for candidate in windows
-                    if self._matches(candidate, window)
-                ),
-                None,
-            )
-            if target is None:
-                logger.warning("MT5 window not found for activation: %s", window.title)
+            matches = [
+                candidate
+                for candidate in windows
+                if self._matches(candidate, window)
+            ]
+            if len(matches) != 1:
+                logger.warning(
+                    "Expected one verified MT5 window for activation; found %d",
+                    len(matches),
+                )
                 return False
 
+            target = matches[0]
             target.maximize()
             target.activate()
             return True

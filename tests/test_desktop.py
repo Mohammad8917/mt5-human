@@ -62,6 +62,51 @@ def test_find_mt5_window_returns_window_info(monkeypatch: pytest.MonkeyPatch) ->
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="native DPI APIs require Windows")
+def test_existing_per_monitor_dpi_context_is_accepted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An existing per-monitor-v2 host context is accepted when process setup is locked."""
+    from mt5_human.desktop import window_manager as window_manager_module
+
+    fake_user32 = SimpleNamespace(
+        SetProcessDpiAwarenessContext=lambda context: 0,
+        GetThreadDpiAwarenessContext=lambda: object(),
+        GetAwarenessFromDpiAwarenessContext=lambda context: 2,
+    )
+    monkeypatch.setattr(
+        window_manager_module.ctypes,
+        "windll",
+        SimpleNamespace(user32=fake_user32),
+        raising=False,
+    )
+
+    WindowManager._enable_per_monitor_dpi_awareness()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="native DPI APIs require Windows")
+def test_dpi_awareness_fails_closed_when_host_context_is_not_per_monitor(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A system-aware or unaware process is rejected rather than using virtualized pixels."""
+    from mt5_human.desktop import window_manager as window_manager_module
+
+    fake_user32 = SimpleNamespace(
+        SetProcessDpiAwarenessContext=lambda context: 0,
+        GetThreadDpiAwarenessContext=lambda: object(),
+        GetAwarenessFromDpiAwarenessContext=lambda context: 1,
+    )
+    monkeypatch.setattr(
+        window_manager_module.ctypes,
+        "windll",
+        SimpleNamespace(user32=fake_user32),
+        raising=False,
+    )
+
+    with pytest.raises(RuntimeError, match="Per-monitor DPI awareness is required"):
+        WindowManager._enable_per_monitor_dpi_awareness()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="native DPI APIs require Windows")
 def test_find_mt5_window_uses_native_physical_geometry_and_dpi(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

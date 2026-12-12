@@ -58,7 +58,11 @@ def test_find_mt5_window_returns_window_info(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setattr(
         WindowManager,
         "_process_executable_path",
-        staticmethod(lambda process_id: Path(r"C:\\Program Files\\MetaTrader 5\\terminal64.exe")),
+        staticmethod(
+            lambda process_id: Path(
+                r"C:\\Program Files\\MetaTrader 5\\terminal64.exe"
+            )
+        ),
     )
     monkeypatch.setattr(
         WindowManager,
@@ -161,7 +165,11 @@ def test_find_mt5_window_uses_native_physical_geometry_and_dpi(
     monkeypatch.setattr(
         WindowManager,
         "_process_executable_path",
-        staticmethod(lambda process_id: Path(r"C:\\Program Files\\MetaTrader 5\\terminal64.exe")),
+        staticmethod(
+            lambda process_id: Path(
+                r"C:\\Program Files\\MetaTrader 5\\terminal64.exe"
+            )
+        ),
     )
     monkeypatch.setitem(
         sys.modules,
@@ -284,10 +292,10 @@ def test_process_executable_path_fails_when_process_cannot_be_opened(
         "windll",
         SimpleNamespace(
             kernel32=SimpleNamespace(
-            OpenProcess=lambda access, inherit, pid: 0,
-            QueryFullProcessImageNameW=lambda handle, flags, buffer, size: 0,
-            CloseHandle=lambda handle: 1,
-        )
+                OpenProcess=lambda access, inherit, pid: 0,
+                QueryFullProcessImageNameW=lambda handle, flags, buffer, size: 0,
+                CloseHandle=lambda handle: 1,
+            )
         ),
         raising=False,
     )
@@ -1182,7 +1190,11 @@ def test_native_window_geometry_fails_when_get_window_rect_fails(
     monkeypatch.setattr(
         WindowManager,
         "_process_executable_path",
-        staticmethod(lambda process_id: Path(r"C:\\Program Files\\MetaTrader 5\\terminal64.exe")),
+        staticmethod(
+            lambda process_id: Path(
+                r"C:\\Program Files\\MetaTrader 5\\terminal64.exe"
+            )
+        ),
     )
     monkeypatch.setitem(
         sys.modules,
@@ -1225,7 +1237,11 @@ def test_native_window_geometry_defaults_to_96_dpi_when_api_is_unavailable(
     monkeypatch.setattr(
         WindowManager,
         "_process_executable_path",
-        staticmethod(lambda process_id: Path(r"C:\\Program Files\\MetaTrader 5\\terminal64.exe")),
+        staticmethod(
+            lambda process_id: Path(
+                r"C:\\Program Files\\MetaTrader 5\\terminal64.exe"
+            )
+        ),
     )
     monkeypatch.setitem(
         sys.modules,

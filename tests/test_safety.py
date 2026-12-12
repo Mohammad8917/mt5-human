@@ -139,8 +139,8 @@ def test_trading_policy_does_not_identify_safe_navigation_as_order() -> None:
 
 def test_trading_policy_never_permits_automated_actions() -> None:
     policy = TradingPolicy()
-    assert not policy.is_automated_action_permitted("switch_symbol")
-    assert not policy.is_automated_action_permitted("buy")
+    assert not policy.is_automated_order_permitted("switch_symbol")
+    assert not policy.is_automated_order_permitted("buy")
 
 
 def test_manual_policy_is_immutable() -> None:

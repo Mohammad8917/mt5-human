@@ -9,9 +9,9 @@ from pathlib import Path
 
 import pytest
 
+from mt5_human.contracts.observations import Observation
 from mt5_human.core.application import Application
 from mt5_human.core.state_manager import AppState
-from mt5_human.contracts.observations import Observation
 from mt5_human.intelligence.reasoning.analysis_report import AnalysisReport
 
 

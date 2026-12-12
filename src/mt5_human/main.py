@@ -29,9 +29,10 @@ WINDOW_POLL_INTERVAL_SECONDS = 0.5
 def _capture_live_terminal(
     window_title: str,
     screenshot_directory: Path,
+    terminal_path: Path = DEFAULT_TERMINAL_PATH,
 ) -> tuple[Path, WindowInfo, DesktopState]:
-    """Wait for MT5, maximize it, and return its screenshot and physical geometry."""
-    manager = WindowManager()
+    """Wait for the configured MT5 process, maximize it, and capture its window."""
+    manager = WindowManager(terminal_path)
     focus = WindowFocus()
     deadline = time.monotonic() + WINDOW_START_TIMEOUT_SECONDS
     window = None
@@ -53,9 +54,17 @@ def _capture_live_terminal(
         raise SystemExit("MT5 window did not become the foreground window")
 
     # Refresh physical geometry after maximizing; capture must use the new bounds.
-    window = manager.find_mt5_window(window_title)
-    if window is None:
+    refreshed_window = manager.find_mt5_window(window_title)
+    if refreshed_window is None:
         raise SystemExit("MT5 window disappeared before screenshot capture")
+    if (
+        refreshed_window.window_handle != window.window_handle
+        or refreshed_window.process_id != window.process_id
+    ):
+        raise SystemExit(
+            "MT5 window identity changed before screenshot capture; refusing capture"
+        )
+    window = refreshed_window
 
     capture = ScreenCapture(screenshot_directory)
     image_path = capture.capture_window(window)
@@ -110,6 +119,7 @@ def main() -> None:
     image_path, window_info, desktop_state = _capture_live_terminal(
         window_title,
         screenshot_directory,
+        terminal_path,
     )
     report = application.run(
         image_path,

@@ -13,6 +13,7 @@ from PIL import Image, ImageDraw, ImageFont
 from pytesseract.pytesseract import TesseractNotFoundError
 
 from mt5_human.contracts.observations import Observation
+from mt5_human.vision.image_preprocessor import ImagePreprocessor
 from mt5_human.vision.text_recognition import TextRecognition
 
 
@@ -263,9 +264,6 @@ def test_tesseract_path_is_configurable(monkeypatch: pytest.MonkeyPatch) -> None
 
     assert recognizer.tesseract_cmd == str(Path("tools") / "tesseract.exe")
     assert pytesseract.pytesseract.tesseract_cmd == recognizer.tesseract_cmd
-
-
-from mt5_human.vision.image_preprocessor import ImagePreprocessor
 
 
 def test_to_grayscale() -> None:

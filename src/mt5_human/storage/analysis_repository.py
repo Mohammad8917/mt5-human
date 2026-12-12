@@ -93,7 +93,12 @@ class AnalysisRepository:
         if evidence_data is not None:
             region_data = evidence_data["region"]
             region = (
-                tuple(int(value) for value in region_data)
+                (
+                    int(region_data[0]),
+                    int(region_data[1]),
+                    int(region_data[2]),
+                    int(region_data[3]),
+                )
                 if region_data is not None
                 else None
             )

@@ -7,4 +7,7 @@ safety:
   automated_order_execution: false
 
 desktop:
+  auto_start_mt5: true
+  executable_path: ""
+  window_title_contains: ""
   screenshot_directory: data/screenshots

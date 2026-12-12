@@ -718,8 +718,6 @@ def test_is_active_rejects_reused_handle_owned_by_different_process(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A matching HWND is insufficient if its current owner PID has changed."""
-    from mt5_human.desktop import window_manager as window_manager_module
-
     active = SimpleNamespace(title="MetaTrader 5", _hWnd=321)
     monkeypatch.setattr(
         WindowManager,

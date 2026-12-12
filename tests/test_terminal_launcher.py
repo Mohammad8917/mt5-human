@@ -16,9 +16,13 @@ from mt5_human.desktop.terminal_launcher import TerminalLauncher
 
 def _process_result(*paths: str) -> SimpleNamespace:
     """Build the PowerShell JSON response used by process detection."""
+    processes = [
+        {"ProcessId": index + 100, "ExecutablePath": path}
+        for index, path in enumerate(paths)
+    ]
     return SimpleNamespace(
         returncode=0,
-        stdout=json.dumps(list(paths)),
+        stdout=json.dumps(processes),
         stderr="",
     )
 
@@ -193,7 +197,9 @@ def test_running_status_accepts_single_string_json_path(
         "mt5_human.desktop.terminal_launcher.subprocess.run",
         lambda *args, **kwargs: SimpleNamespace(
             returncode=0,
-            stdout=json.dumps(str(executable)),
+            stdout=json.dumps(
+                {"ProcessId": 123, "ExecutablePath": str(executable)}
+            ),
             stderr="",
         ),
     )
@@ -201,14 +207,13 @@ def test_running_status_accepts_single_string_json_path(
     assert TerminalLauncher(executable).is_running() is True
 
 
-def test_running_status_treats_json_null_as_no_processes(
+def test_running_status_treats_json_null_as_unknown(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    """A JSON null process result is treated as an empty process list."""
+    """A null process result is ambiguous and must not trigger duplicate startup."""
     executable = tmp_path / "terminal64.exe"
     executable.touch()
-    launches: list[list[str]] = []
     monkeypatch.setattr(
         "mt5_human.desktop.terminal_launcher.subprocess.run",
         lambda *args, **kwargs: SimpleNamespace(
@@ -217,12 +222,50 @@ def test_running_status_treats_json_null_as_no_processes(
     )
     monkeypatch.setattr(
         "mt5_human.desktop.terminal_launcher.subprocess.Popen",
-        lambda args, **kwargs: launches.append(args),
+        lambda *args, **kwargs: pytest.fail("Popen must not be called"),
     )
 
-    assert TerminalLauncher(executable).launch() is True
-    assert launches == [[str(executable)]]
+    launcher = TerminalLauncher(executable)
+    assert launcher._running_status() is None
+    assert launcher.is_running() is None
+    assert launcher.launch() is False
 
+
+
+def test_running_status_rejects_process_with_unavailable_executable_path(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """An inaccessible ExecutablePath is not mistaken for an absent terminal."""
+    executable = tmp_path / "terminal64.exe"
+    executable.touch()
+    payload = json.dumps([{"ProcessId": 987, "ExecutablePath": None}])
+    monkeypatch.setattr(
+        "mt5_human.desktop.terminal_launcher.subprocess.run",
+        lambda *args, **kwargs: SimpleNamespace(
+            returncode=0, stdout=payload, stderr=""
+        ),
+    )
+    monkeypatch.setattr(
+        "mt5_human.desktop.terminal_launcher.subprocess.Popen",
+        lambda *args, **kwargs: pytest.fail("Popen must not be called"),
+    )
+
+    assert TerminalLauncher(executable).launch() is False
+
+
+def test_running_status_rejects_empty_success_output(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An empty successful response is not proof that no terminal is running."""
+    monkeypatch.setattr(
+        "mt5_human.desktop.terminal_launcher.subprocess.run",
+        lambda *args, **kwargs: SimpleNamespace(
+            returncode=0, stdout="", stderr=""
+        ),
+    )
+
+    assert TerminalLauncher()._running_status() is None
 
 def test_running_status_rejects_unexpected_json_type(
     monkeypatch: pytest.MonkeyPatch,
@@ -238,27 +281,16 @@ def test_running_status_rejects_unexpected_json_type(
     assert TerminalLauncher()._running_status() is None
 
 
-def test_running_status_ignores_non_string_process_entries(
+def test_running_status_rejects_malformed_process_records(
     monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
 ) -> None:
-    """Malformed entries are ignored without matching another executable."""
-    executable = tmp_path / "configured" / "terminal64.exe"
-    executable.parent.mkdir()
-    executable.touch()
-    other = tmp_path / "other" / "terminal64.exe"
-    payload = json.dumps([None, "", 42, str(other)])
-    launches: list[list[str]] = []
+    """Malformed process records make identity uncertain and fail closed."""
+    payload = json.dumps([None, {"ProcessId": 42, "ExecutablePath": ""}])
     monkeypatch.setattr(
         "mt5_human.desktop.terminal_launcher.subprocess.run",
         lambda *args, **kwargs: SimpleNamespace(
             returncode=0, stdout=payload, stderr=""
         ),
     )
-    monkeypatch.setattr(
-        "mt5_human.desktop.terminal_launcher.subprocess.Popen",
-        lambda args, **kwargs: launches.append(args),
-    )
 
-    assert TerminalLauncher(executable).launch() is True
-    assert launches == [[str(executable)]]
+    assert TerminalLauncher()._running_status() is None

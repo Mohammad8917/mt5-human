@@ -12,7 +12,7 @@ from dataclasses import FrozenInstanceError
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, Self
+from typing import Any, ClassVar, Self
 
 import pytest
 
@@ -190,7 +190,7 @@ def test_screen_capture_saves_png_for_exact_window_region(
     screenshot = SimpleNamespace(rgb=b"pixel-data", size=(800, 600))
 
     class FakeCapture:
-        monitors = [{"left": 0, "top": 0, "width": 1920, "height": 1080}]
+        monitors: ClassVar[list[dict[str, int]]] = [{"left": 0, "top": 0, "width": 1920, "height": 1080}]
 
         def __enter__(self) -> Self:
             return self
@@ -233,7 +233,7 @@ def test_screen_capture_rejects_window_outside_virtual_desktop(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     class FakeCapture:
-        monitors = [{"left": 0, "top": 0, "width": 1920, "height": 1080}]
+        monitors: ClassVar[list[dict[str, int]]] = [{"left": 0, "top": 0, "width": 1920, "height": 1080}]
 
         def __enter__(self) -> Self:
             return self
@@ -261,7 +261,7 @@ def test_screen_capture_rejects_missing_virtual_monitor(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     class FakeCapture:
-        monitors: list[dict[str, int]] = []
+        monitors: ClassVar[list[dict[str, int]]] = []
 
         def __enter__(self) -> Self:
             return self
@@ -285,7 +285,7 @@ def test_screen_capture_rejects_mismatched_image_dimensions(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     class FakeCapture:
-        monitors = [{"left": 0, "top": 0, "width": 1920, "height": 1080}]
+        monitors: ClassVar[list[dict[str, int]]] = [{"left": 0, "top": 0, "width": 1920, "height": 1080}]
 
         def __enter__(self) -> Self:
             return self
@@ -314,7 +314,7 @@ def test_screen_capture_returns_none_and_logs_on_capture_error(
     """A capture failure is logged and represented by None."""
 
     class FakeCapture:
-        monitors = [{"left": 0, "top": 0, "width": 1920, "height": 1080}]
+        monitors: ClassVar[list[dict[str, int]]] = [{"left": 0, "top": 0, "width": 1920, "height": 1080}]
 
         def __enter__(self) -> Self:
             return self

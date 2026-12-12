@@ -45,7 +45,12 @@ class AnalysisPanel:
             print(f"  evidence_region={report.evidence.region}")
             print(f"  evidence_integrity_hash={report.evidence.integrity_hash}")
 
-    def show_recent_reports(self, limit: int = 5) -> None:
+    def show_recent_reports(
+        self,
+        limit: int = 5,
+        *,
+        empty_message: str = "No stored analysis reports.",
+    ) -> None:
         """Print up to limit most recent reports, newest first."""
         if limit < 0:
             raise ValueError("limit must be greater than or equal to zero")
@@ -54,7 +59,7 @@ class AnalysisPanel:
         recent_reports = list(reversed(reports[-limit:])) if limit else []
 
         if not recent_reports:
-            print("No stored analysis reports.")
+            print(empty_message)
             return
 
         print(f"Recent analysis reports ({len(recent_reports)}):")

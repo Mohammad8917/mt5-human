@@ -47,6 +47,7 @@ def test_main_starts_mt5_and_processes_capture_before_exit(
     class FakeScreenCapture:
         def __init__(self, output_dir: Path) -> None:
             calls.append(f"output:{output_dir}")
+            self.desktop_state = object()
 
         def capture_window(self, window: object) -> Path:
             calls.append("capture")
@@ -66,9 +67,11 @@ def test_main_starts_mt5_and_processes_capture_before_exit(
             self,
             captured_image: Path,
             window_info: object | None = None,
+            desktop_state: object | None = None,
         ) -> AnalysisReport:
             calls.append(f"application:{captured_image}")
             assert window_info is captured_window
+            assert desktop_state is not None
             return AnalysisReport(
                 observations=(Observation(source="test"),),
                 conclusion="Human review required.",
@@ -337,6 +340,7 @@ def test_module_entry_point_invokes_main(monkeypatch: pytest.MonkeyPatch) -> Non
             self,
             image_path: Path,
             window_info: object | None = None,
+            desktop_state: object | None = None,
         ) -> AnalysisReport:
             calls.append("application-run")
             return AnalysisReport(
@@ -365,7 +369,7 @@ def test_module_entry_point_invokes_main(monkeypatch: pytest.MonkeyPatch) -> Non
 
     class FakeScreenCapture:
         def __init__(self, output_dir: Path) -> None:
-            pass
+            self.desktop_state = object()
 
         def capture_window(self, window: object) -> Path:
             return Path("entry-point.png")

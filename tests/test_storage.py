@@ -10,8 +10,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from mt5_human.contracts.evidence import VisualEvidence
+from mt5_human.intelligence.reasoning.analysis_report import AnalysisReport
 from mt5_human.contracts.observations import Observation
 from mt5_human.storage import database
+from mt5_human.storage.analysis_repository import AnalysisRepository
 from mt5_human.storage.observation_repository import ObservationRepository
 from mt5_human.storage.screenshot_repository import ScreenshotRepository
 
@@ -180,3 +182,93 @@ def test_screenshot_evidence_preserves_optional_metadata(
     assert restored.timestamp == evidence.timestamp
     assert restored.region is None
     assert restored.integrity_hash is None
+
+
+def test_save_analysis_report(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "analysis.db")
+    repository = AnalysisRepository()
+    report = AnalysisReport(
+        observations=(Observation(source="ocr", data={"symbol": "EURUSD"}),),
+        conclusion="EURUSD chart detected",
+    )
+
+    report_id = repository.save(report)
+
+    assert isinstance(report_id, int)
+    assert report_id > 0
+
+
+def test_get_analysis_report_by_id(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "analysis.db")
+    repository = AnalysisRepository()
+    report = AnalysisReport(
+        observations=(
+            Observation(
+                source="ocr",
+                timestamp=datetime(2026, 12, 12, 10, 30, tzinfo=UTC),
+                confidence=0.93,
+                data={"symbol": "EURUSD", "details": {"bid": 1.085}},
+            ),
+        ),
+        conclusion="ساختار بازار صعودی است",
+        evidence=VisualEvidence(
+            image_path=Path("data/screenshots/chart.png"),
+            timestamp=datetime(2026, 12, 12, 10, 31, tzinfo=UTC),
+            region=(10, 20, 800, 600),
+            integrity_hash="sha256:analysis-evidence",
+        ),
+        timestamp=datetime(2026, 12, 12, 10, 32, tzinfo=UTC),
+    )
+
+    report_id = repository.save(report)
+
+    assert repository.get_by_id(report_id) == report
+
+
+def test_get_nonexistent_analysis_report(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "analysis.db")
+    repository = AnalysisRepository()
+
+    assert repository.get_by_id(99999) is None
+
+
+def test_get_all_analysis_reports_in_insertion_order(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "analysis.db")
+    repository = AnalysisRepository()
+    reports = [
+        AnalysisReport(
+            observations=(Observation(source="ocr", data={"index": index}),),
+            conclusion=f"report-{index}",
+        )
+        for index in range(3)
+    ]
+
+    for report in reports:
+        repository.save(report)
+
+    assert repository.get_all() == reports
+
+
+def test_analysis_report_round_trip_without_evidence(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "analysis.db")
+    repository = AnalysisRepository()
+    report = AnalysisReport(
+        observations=(
+            Observation(
+                source="chart_reader",
+                data={"labels": ["support", "resistance"], "note": "تحلیل"},
+            ),
+        ),
+        conclusion="No screenshot evidence is attached.",
+    )
+
+    report_id = repository.save(report)
+    restored = repository.get_by_id(report_id)
+
+    assert restored == report
+    assert restored is not None
+    assert restored.evidence is None

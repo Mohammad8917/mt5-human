@@ -61,6 +61,10 @@ class TextRecognition:
             with Image.open(path) as source_image:
                 image = source_image.convert("RGB")
 
+            # PSM 6 is suitable for normal multi-line terminal regions.
+            # Some single-line RTL text (notably Persian) is not segmented
+            # by that mode at all. Retry with PSM 13 only when segmentation
+            # returns no non-empty tokens; do not discard valid first-pass OCR.
             result = pytesseract.image_to_data(
                 image,
                 lang=lang,
@@ -69,6 +73,16 @@ class TextRecognition:
             )
             raw_texts = result.get("text", [])
             raw_confidences = result.get("conf", [])
+
+            if not any(str(token).strip() for token in raw_texts):
+                result = pytesseract.image_to_data(
+                    image,
+                    lang=lang,
+                    config="--oem 1 --psm 13",
+                    output_type=Output.DICT,
+                )
+                raw_texts = result.get("text", [])
+                raw_confidences = result.get("conf", [])
 
             texts: list[str] = []
             accepted_confidences: list[float] = []

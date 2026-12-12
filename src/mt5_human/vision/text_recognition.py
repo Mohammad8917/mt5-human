@@ -64,6 +64,7 @@ class TextRecognition:
             result = pytesseract.image_to_data(
                 image,
                 lang=lang,
+                config="--oem 1 --psm 6",
                 output_type=Output.DICT,
             )
             raw_texts = result.get("text", [])

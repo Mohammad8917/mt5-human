@@ -289,6 +289,56 @@ def test_capture_live_terminal_stops_if_window_disappears_after_activation(
         main_module._capture_live_terminal("MetaTrader 5", Path("screenshots"))
 
 
+
+def test_capture_live_terminal_rejects_replaced_native_window(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A different HWND/PID after maximize must never be captured."""
+    from mt5_human.desktop.window_manager import WindowInfo
+
+    first_window = WindowInfo(
+        "Metagold-Server",
+        0,
+        0,
+        1280,
+        720,
+        window_handle=100,
+        process_id=200,
+    )
+    replacement_window = WindowInfo(
+        "Metagold-Server",
+        0,
+        0,
+        1920,
+        1080,
+        window_handle=101,
+        process_id=201,
+    )
+
+    class FakeWindowManager:
+        def __init__(
+            self,
+            executable_path: Path = main_module.DEFAULT_TERMINAL_PATH,
+        ) -> None:
+            self.results = iter([first_window, replacement_window])
+
+        def find_mt5_window(self, title: str) -> object:
+            return next(self.results)
+
+    class FakeWindowFocus:
+        def activate(self, window: object) -> bool:
+            return True
+
+        def is_active(self, window: object) -> bool:
+            return True
+
+    monkeypatch.setattr(main_module, "WindowManager", FakeWindowManager)
+    monkeypatch.setattr(main_module, "WindowFocus", FakeWindowFocus)
+    monkeypatch.setattr(main_module.time, "sleep", lambda seconds: None)
+
+    with pytest.raises(SystemExit, match="identity changed"):
+        main_module._capture_live_terminal("Metagold-Server", Path("screenshots"))
+
 def test_capture_live_terminal_stops_when_screenshot_fails(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -11,6 +11,8 @@ import os
 import subprocess
 from pathlib import Path
 
+from mt5_human.desktop.window_manager import DEFAULT_TERMINAL_PATH
+
 logger = logging.getLogger(__name__)
 
 
@@ -19,7 +21,7 @@ class TerminalLauncher:
 
     def __init__(
         self,
-        executable_path: Path = Path(r"C:\Program Files\MetaTrader 5\terminal64.exe"),
+        executable_path: Path = DEFAULT_TERMINAL_PATH,
     ) -> None:
         """Store the path to the MT5 terminal executable."""
         self._executable_path = Path(executable_path)

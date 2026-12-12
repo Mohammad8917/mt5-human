@@ -5,7 +5,9 @@ Version: v1.00
 Python: 3.13.17+
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+
+from mt5_human.manual_trading.trading_policy import TradingPolicy
 
 
 @dataclass(frozen=True)
@@ -21,16 +23,7 @@ class AllowedActions:
             "scroll",
         }
     )
-    forbidden: frozenset[str] = frozenset(
-        {
-            "buy",
-            "sell",
-            "close",
-            "modify",
-            "new_order",
-            "one_click_trading",
-        }
-    )
+    forbidden: frozenset[str] = field(default_factory=lambda: TradingPolicy.ORDER_ACTIONS)
 
     def is_allowed(self, action: str) -> bool:
         """Return whether an action is explicitly allow-listed and not denied."""
@@ -42,4 +35,5 @@ class AllowedActions:
             normalized
             and normalized in self.allowed
             and normalized not in self.forbidden
+            and normalized not in TradingPolicy.ORDER_ACTIONS
         )

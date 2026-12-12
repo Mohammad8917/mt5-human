@@ -6,9 +6,9 @@ Python: 3.13.17+
 """
 
 import logging
-from threading import RLock
 from collections.abc import Callable
 from enum import Enum
+from threading import RLock
 
 logger = logging.getLogger(__name__)
 

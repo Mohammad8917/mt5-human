@@ -37,7 +37,7 @@ class WindowManager:
         if sys.platform != "win32":
             return
         try:
-            user32 = getattr(ctypes, "windll").user32
+            user32 = ctypes.windll.user32
             setter = getattr(user32, "SetProcessDpiAwarenessContext", None)
             if setter is not None and setter(ctypes.c_void_p(-4)):
                 return
@@ -45,9 +45,12 @@ class WindowManager:
             # A host manifest may have fixed awareness before this module loaded.
             context_getter = getattr(user32, "GetThreadDpiAwarenessContext", None)
             awareness_getter = getattr(user32, "GetAwarenessFromDpiAwarenessContext", None)
-            if context_getter is not None and awareness_getter is not None:
-                if int(awareness_getter(context_getter())) == 2:
-                    return
+            if (
+                context_getter is not None
+                and awareness_getter is not None
+                and int(awareness_getter(context_getter())) == 2
+            ):
+                return
             raise RuntimeError(
                 "Per-monitor DPI awareness is required for reliable MT5 coordinates"
             )
@@ -63,7 +66,7 @@ class WindowManager:
         if sys.platform == "win32" and hwnd is not None:
             from ctypes import wintypes
 
-            user32 = getattr(ctypes, "windll").user32
+            user32 = ctypes.windll.user32
             rect = wintypes.RECT()
             if not user32.GetWindowRect(wintypes.HWND(hwnd), ctypes.byref(rect)):
                 raise OSError("GetWindowRect failed for the MT5 window")

@@ -264,7 +264,10 @@ def test_capture_live_terminal_stops_if_window_disappears_after_activation(
 ) -> None:
     """The window is rediscovered after maximizing before using its geometry."""
     class FakeWindowManager:
-        def __init__(self) -> None:
+        def __init__(
+            self,
+            executable_path: Path = main_module.DEFAULT_TERMINAL_PATH,
+        ) -> None:
             self.calls = 0
 
         def find_mt5_window(self, title: str) -> object | None:

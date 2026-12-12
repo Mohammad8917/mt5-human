@@ -6,6 +6,7 @@ Python: 3.13.17+
 """
 
 import logging
+from threading import RLock
 from collections.abc import Callable
 from enum import Enum
 
@@ -30,21 +31,25 @@ class StateManager:
     def __init__(self) -> None:
         self._state = AppState.IDLE
         self._subscribers: list[StateChangeHandler] = []
+        self._lock = RLock()
 
     def get_state(self) -> AppState:
         """Return the current application state."""
-        return self._state
+        with self._lock:
+            return self._state
 
     def set_state(self, new_state: AppState) -> None:
         """Update the state and notify subscribers when it actually changes."""
         if not isinstance(new_state, AppState):
             raise TypeError("new_state must be an AppState")
 
-        if new_state is self._state:
-            return
+        with self._lock:
+            if new_state is self._state:
+                return
+            self._state = new_state
+            subscribers = tuple(self._subscribers)
 
-        self._state = new_state
-        for handler in tuple(self._subscribers):
+        for handler in subscribers:
             try:
                 handler(new_state)
             except Exception:
@@ -54,4 +59,5 @@ class StateManager:
         """Register a handler to receive subsequent state changes."""
         if not callable(handler):
             raise TypeError("handler must be callable")
-        self._subscribers.append(handler)
+        with self._lock:
+            self._subscribers.append(handler)

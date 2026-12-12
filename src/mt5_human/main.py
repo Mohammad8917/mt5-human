@@ -14,13 +14,11 @@ from mt5_human.core.application import Application
 from mt5_human.desktop.screen_capture import ScreenCapture
 from mt5_human.desktop.terminal_launcher import TerminalLauncher
 from mt5_human.desktop.window_focus import WindowFocus
-from mt5_human.desktop.window_manager import WindowManager
+from mt5_human.desktop.window_manager import WindowInfo, WindowManager
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_TERMINAL_PATH = Path(
-    r"C:\Program Files\MetaTrader 5\terminal64.exe"
-)
+DEFAULT_TERMINAL_PATH = Path(r"C:\Program Files\MetaTrader 5\terminal64.exe")
 DEFAULT_WINDOW_TITLE = "MetaTrader 5"
 DEFAULT_SCREENSHOT_DIRECTORY = Path("data/screenshots")
 WINDOW_START_TIMEOUT_SECONDS = 30.0
@@ -30,8 +28,8 @@ WINDOW_POLL_INTERVAL_SECONDS = 0.5
 def _capture_live_terminal(
     window_title: str,
     screenshot_directory: Path,
-) -> Path:
-    """Wait for the configured MT5 window, maximize it, and save a screenshot."""
+) -> tuple[Path, WindowInfo]:
+    """Wait for MT5, maximize it, and return its screenshot and physical geometry."""
     manager = WindowManager()
     focus = WindowFocus()
     deadline = time.monotonic() + WINDOW_START_TIMEOUT_SECONDS
@@ -53,7 +51,7 @@ def _capture_live_terminal(
     if not focus.is_active(window):
         raise SystemExit("MT5 window did not become the foreground window")
 
-    # Refresh the geometry after maximizing; capture must use the new bounds.
+    # Refresh physical geometry after maximizing; capture must use the new bounds.
     window = manager.find_mt5_window(window_title)
     if window is None:
         raise SystemExit("MT5 window disappeared before screenshot capture")
@@ -64,7 +62,7 @@ def _capture_live_terminal(
 
     logger.info("Live MT5 screenshot saved: %s", image_path)
     print(f"MT5_SCREENSHOT={image_path}")
-    return image_path
+    return image_path, window
 
 
 def _required_setting(settings: dict[str, Any], key: str, default: str) -> str:
@@ -105,8 +103,11 @@ def main() -> None:
     if not TerminalLauncher(terminal_path).launch():
         raise SystemExit("Unable to start or verify the MetaTrader 5 terminal")
 
-    image_path = _capture_live_terminal(window_title, screenshot_directory)
-    report = application.run(image_path)
+    image_path, window_info = _capture_live_terminal(
+        window_title,
+        screenshot_directory,
+    )
+    report = application.run(image_path, window_info=window_info)
     print(f"MT5_ANALYSIS={report.conclusion}")
 
 

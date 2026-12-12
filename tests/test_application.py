@@ -163,6 +163,19 @@ def test_application_rejects_unsafe_trading_configuration(
         Application(config_path=str(config_path))
 
 
+def test_application_rejects_non_mapping_safety_configuration(
+    tmp_path: Path,
+) -> None:
+    config_path = write_config(tmp_path)
+    config_path.write_text(
+        "app:\n  name: mt5-human\n  version: '1.00'\nsafety: []\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(TypeError, match="safety"):
+        Application(config_path=str(config_path))
+
+
 def test_application_rejects_non_mapping_ocr_configuration(
     tmp_path: Path,
 ) -> None:

@@ -5,7 +5,6 @@ Version: v1.00
 Python: 3.13.17+
 """
 
-import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 

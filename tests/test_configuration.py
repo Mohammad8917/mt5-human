@@ -69,7 +69,7 @@ def test_configuration_init() -> None:
 
 @pytest.mark.parametrize(
     "content",
-    ["- item\n", "42\n", "app: invalid\n", "app:\n  name: []\n"],
+    ["- item\n", "42\n", "app: invalid\n", "app: []\n"],
 )
 def test_load_rejects_non_mapping_configuration_sections(
     tmp_path: Path, content: str

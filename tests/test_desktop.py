@@ -341,6 +341,11 @@ def test_desktop_state_is_frozen() -> None:
         state.screen_width = 1280
 
 
+def test_desktop_state_preserves_positional_dpi_argument() -> None:
+    state = DesktopState(1920, 1080, 1.5)
+    assert state.dpi_scale == 1.5
+
+
 def test_desktop_state_defaults() -> None:
     """DesktopState applies the documented optional-field defaults."""
     state = DesktopState(screen_width=1920, screen_height=1080)

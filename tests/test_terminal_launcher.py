@@ -1,10 +1,11 @@
 """Tests for launching the MetaTrader 5 terminal.
 
-Responsibility: Verify MT5 process detection and safe terminal startup.
+Responsibility: Verify exact-process detection and safe terminal startup.
 Version: v1.00
 Python: 3.13.17+
 """
 
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -13,30 +14,61 @@ import pytest
 from mt5_human.desktop.terminal_launcher import TerminalLauncher
 
 
-def test_launch_skips_when_terminal_is_already_running(
+def _process_result(*paths: str) -> SimpleNamespace:
+    """Build the PowerShell JSON response used by process detection."""
+    return SimpleNamespace(
+        returncode=0,
+        stdout=json.dumps(list(paths)),
+        stderr="",
+    )
+
+
+def test_launch_skips_when_configured_terminal_is_already_running(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    """An existing terminal process is not launched a second time."""
+    """An exact executable-path match is not launched a second time."""
+    executable = tmp_path / "terminal64.exe"
+    executable.touch()
     calls: list[list[str]] = []
     monkeypatch.setattr(
         "mt5_human.desktop.terminal_launcher.subprocess.run",
-        lambda *args, **kwargs: SimpleNamespace(
-            returncode=0, stdout="terminal64.exe 1234 Console 1 10,000 K"
-        ),
+        lambda *args, **kwargs: _process_result(str(executable)),
     )
     monkeypatch.setattr(
         "mt5_human.desktop.terminal_launcher.subprocess.Popen",
         lambda *args, **kwargs: calls.append(args[0]),
     )
 
-    launcher = TerminalLauncher(tmp_path / "terminal64.exe")
-
-    assert launcher.launch() is True
+    assert TerminalLauncher(executable).launch() is True
     assert calls == []
 
 
-def test_launch_starts_terminal_when_not_running(
+def test_launch_starts_configured_terminal_when_only_another_copy_is_running(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """A different terminal64.exe path must not suppress configured startup."""
+    executable = tmp_path / "configured" / "terminal64.exe"
+    executable.parent.mkdir()
+    executable.touch()
+    other = tmp_path / "other" / "terminal64.exe"
+    calls: list[tuple[list[str], str]] = []
+
+    monkeypatch.setattr(
+        "mt5_human.desktop.terminal_launcher.subprocess.run",
+        lambda *args, **kwargs: _process_result(str(other)),
+    )
+    monkeypatch.setattr(
+        "mt5_human.desktop.terminal_launcher.subprocess.Popen",
+        lambda args, cwd: calls.append((args, cwd)),
+    )
+
+    assert TerminalLauncher(executable).launch() is True
+    assert calls == [([str(executable)], str(executable.parent))]
+
+
+def test_launch_starts_terminal_when_no_terminal_is_running(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
@@ -44,20 +76,13 @@ def test_launch_starts_terminal_when_not_running(
     executable = tmp_path / "terminal64.exe"
     executable.touch()
     calls: list[tuple[list[str], str]] = []
-
     monkeypatch.setattr(
         "mt5_human.desktop.terminal_launcher.subprocess.run",
-        lambda *args, **kwargs: SimpleNamespace(
-            returncode=0, stdout="INFO: No tasks are running"
-        ),
+        lambda *args, **kwargs: _process_result(),
     )
-
-    def fake_popen(args: list[str], cwd: str) -> None:
-        calls.append((args, cwd))
-
     monkeypatch.setattr(
         "mt5_human.desktop.terminal_launcher.subprocess.Popen",
-        fake_popen,
+        lambda args, cwd: calls.append((args, cwd)),
     )
 
     assert TerminalLauncher(executable).launch() is True
@@ -71,7 +96,7 @@ def test_launch_returns_false_when_executable_is_missing(
     """A missing executable is never passed to Popen."""
     monkeypatch.setattr(
         "mt5_human.desktop.terminal_launcher.subprocess.run",
-        lambda *args, **kwargs: SimpleNamespace(returncode=0, stdout="No tasks"),
+        lambda *args, **kwargs: _process_result(),
     )
     monkeypatch.setattr(
         "mt5_human.desktop.terminal_launcher.subprocess.Popen",
@@ -89,7 +114,7 @@ def test_launch_returns_false_when_process_check_fails(
     monkeypatch.setattr(
         "mt5_human.desktop.terminal_launcher.subprocess.run",
         lambda *args, **kwargs: SimpleNamespace(
-            returncode=1, stdout="", stderr="tasklist failed"
+            returncode=1, stdout="", stderr="PowerShell failed"
         ),
     )
     monkeypatch.setattr(
@@ -99,7 +124,22 @@ def test_launch_returns_false_when_process_check_fails(
 
     executable = tmp_path / "terminal64.exe"
     executable.touch()
+    assert TerminalLauncher(executable).launch() is False
 
+
+def test_launch_returns_false_when_process_output_is_invalid(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Malformed process-inspection output fails closed."""
+    monkeypatch.setattr(
+        "mt5_human.desktop.terminal_launcher.subprocess.run",
+        lambda *args, **kwargs: SimpleNamespace(
+            returncode=0, stdout="{invalid", stderr=""
+        ),
+    )
+    executable = tmp_path / "terminal64.exe"
+    executable.touch()
     assert TerminalLauncher(executable).launch() is False
 
 
@@ -112,7 +152,7 @@ def test_launch_returns_false_when_process_start_fails(
     executable.touch()
     monkeypatch.setattr(
         "mt5_human.desktop.terminal_launcher.subprocess.run",
-        lambda *args, **kwargs: SimpleNamespace(returncode=0, stdout="No tasks"),
+        lambda *args, **kwargs: _process_result(),
     )
 
     def fail_popen(*args: object, **kwargs: object) -> None:

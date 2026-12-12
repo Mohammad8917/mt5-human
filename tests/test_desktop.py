@@ -7,8 +7,8 @@ Python: 3.13.17+
 
 import logging
 import sys
-from datetime import datetime
 from dataclasses import FrozenInstanceError
+from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Self

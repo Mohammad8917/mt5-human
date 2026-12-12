@@ -20,6 +20,7 @@ def test_main_starts_mt5_and_processes_capture_before_exit(
     """The live MT5 capture is passed into the application analysis pipeline."""
     calls: list[str] = []
     image_path = Path("live-test.png")
+    captured_window = object()
 
     class FakeLauncher:
         def __init__(self, executable_path: Path) -> None:
@@ -32,7 +33,7 @@ def test_main_starts_mt5_and_processes_capture_before_exit(
     class FakeWindowManager:
         def find_mt5_window(self, title: str) -> object:
             calls.append(f"find:{title}")
-            return object()
+            return captured_window
 
     class FakeWindowFocus:
         def activate(self, window: object) -> bool:
@@ -67,6 +68,7 @@ def test_main_starts_mt5_and_processes_capture_before_exit(
             window_info: object | None = None,
         ) -> AnalysisReport:
             calls.append(f"application:{captured_image}")
+            assert window_info is captured_window
             return AnalysisReport(
                 observations=(Observation(source="test"),),
                 conclusion="Human review required.",

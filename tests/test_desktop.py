@@ -334,3 +334,62 @@ def test_activate_returns_false_on_error(
     assert "Failed to activate the MT5 window" in caplog.text
     assert "activation unavailable" in caplog.text
 
+
+
+
+def test_is_active_returns_false_when_no_foreground_window(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A missing foreground window is not considered active."""
+    monkeypatch.setitem(
+        sys.modules,
+        "pygetwindow",
+        SimpleNamespace(getActiveWindow=lambda: None),
+    )
+
+    assert not WindowFocus().is_active(
+        WindowInfo("MetaTrader 5", 10, 20, 1280, 720)
+    )
+
+
+def test_is_active_returns_false_when_window_inspection_raises(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Window inspection failures are logged and fail closed."""
+    def fail_import(name: str) -> Any:
+        raise OSError(f"cannot import {name}")
+
+    monkeypatch.setattr(
+        "mt5_human.desktop.window_focus.import_module",
+        fail_import,
+    )
+
+    with caplog.at_level(logging.ERROR):
+        result = WindowFocus().is_active(
+            WindowInfo("MetaTrader 5", 10, 20, 1280, 720)
+        )
+
+    assert result is False
+    assert "Failed to determine whether the MT5 window is active" in caplog.text
+
+
+def test_activate_returns_false_when_matching_window_is_missing(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Activation does not target a window with a different title."""
+    other = SimpleNamespace(title="Other application")
+    monkeypatch.setitem(
+        sys.modules,
+        "pygetwindow",
+        SimpleNamespace(getWindowsWithTitle=lambda title: [other]),
+    )
+
+    with caplog.at_level(logging.WARNING):
+        result = WindowFocus().activate(
+            WindowInfo("MetaTrader 5", 10, 20, 1280, 720)
+        )
+
+    assert result is False
+    assert "MT5 window not found for activation" in caplog.text

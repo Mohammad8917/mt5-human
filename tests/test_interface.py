@@ -1,6 +1,6 @@
 """Tests for the read-only command-line interface.
 
-Responsibility: Verify dashboard and terminal panel console rendering.
+Responsibility: Verify dashboard and interface panel console rendering.
 Version: v1.00
 Python: 3.13.17+
 """
@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from mt5_human.contracts.observations import Observation
 from mt5_human.desktop.window_manager import WindowInfo
 from mt5_human.intelligence.reasoning.analysis_report import AnalysisReport
-from mt5_human.interface import Dashboard, TerminalPanel
+from mt5_human.interface import AnalysisPanel, Dashboard, TerminalPanel
 from mt5_human.storage.analysis_repository import AnalysisRepository
 from mt5_human.storage.observation_repository import ObservationRepository
 
@@ -161,3 +161,64 @@ def test_terminal_panel_init() -> None:
     )
 
     assert isinstance(panel, TerminalPanel)
+
+
+def test_show_report(capsys) -> None:
+    report = AnalysisReport(
+        observations=(Observation(source="ocr"), Observation(source="screen")),
+        conclusion="ساختار بازار صعودی است",
+        timestamp=datetime(2026, 12, 12, 10, 32, tzinfo=UTC),
+    )
+    panel = AnalysisPanel(
+        analysis_repository=FakeAnalysisRepository()
+    )
+
+    panel.show_report(report)
+
+    output = capsys.readouterr().out
+    assert "ساختار بازار صعودی است" in output
+    assert "observations=2" in output
+    assert "2026-12-12T10:32:00+00:00" in output
+    assert "evidence=none" in output
+
+
+def test_show_report_none(capsys) -> None:
+    panel = AnalysisPanel(
+        analysis_repository=FakeAnalysisRepository()
+    )
+
+    panel.show_report(None)
+
+    assert "no analysis report available" in capsys.readouterr().out.lower()
+
+
+def test_show_recent_reports(capsys) -> None:
+    first = AnalysisReport(
+        observations=(Observation(source="ocr"),),
+        conclusion="گزارش اول",
+        timestamp=datetime(2026, 12, 12, 10, 30, tzinfo=UTC),
+    )
+    second = AnalysisReport(
+        observations=(Observation(source="screen"),),
+        conclusion="گزارش دوم",
+        timestamp=datetime(2026, 12, 12, 10, 31, tzinfo=UTC),
+    )
+    panel = AnalysisPanel(
+        analysis_repository=FakeAnalysisRepository([first, second])
+    )
+
+    panel.show_recent_reports()
+
+    output = capsys.readouterr().out
+    assert "Recent analysis reports (2):" in output
+    assert "گزارش دوم" in output
+    assert "گزارش اول" in output
+    assert output.index("گزارش دوم") < output.index("گزارش اول")
+
+
+def test_analysis_panel_init() -> None:
+    panel = AnalysisPanel(
+        analysis_repository=AnalysisRepository()
+    )
+
+    assert isinstance(panel, AnalysisPanel)

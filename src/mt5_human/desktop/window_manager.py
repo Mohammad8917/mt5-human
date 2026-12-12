@@ -59,7 +59,13 @@ class WindowManager:
             dpi_getter = getattr(user32, "GetDpiForWindow", None)
             dpi = int(dpi_getter(wintypes.HWND(hwnd))) if dpi_getter else 96
             scale = dpi / 96.0 if dpi > 0 else 1.0
-            return rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top, scale
+            return (
+                rect.left,
+                rect.top,
+                rect.right - rect.left,
+                rect.bottom - rect.top,
+                scale,
+            )
 
         return window.left, window.top, window.width, window.height, 1.0
 
@@ -82,5 +88,9 @@ class WindowManager:
             width=width,
             height=height,
             dpi_scale=dpi_scale,
-            window_handle=(int(window._hWnd) if getattr(window, "_hWnd", None) is not None else None),
+            window_handle=(
+                int(window._hWnd)
+                if getattr(window, "_hWnd", None) is not None
+                else None
+            ),
         )

@@ -11,7 +11,6 @@ from typing import Any
 
 from mt5_human.desktop.window_manager import WindowInfo
 
-
 logger = logging.getLogger(__name__)
 
 

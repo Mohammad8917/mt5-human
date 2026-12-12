@@ -57,8 +57,14 @@ class WindowManager:
 
         from ctypes import wintypes
 
+        user32 = ctypes.windll.user32
+        user32.GetWindowThreadProcessId.argtypes = [
+            wintypes.HWND,
+            ctypes.POINTER(wintypes.DWORD),
+        ]
+        user32.GetWindowThreadProcessId.restype = wintypes.DWORD
         process_id = wintypes.DWORD()
-        thread_id = ctypes.windll.user32.GetWindowThreadProcessId(
+        thread_id = user32.GetWindowThreadProcessId(
             wintypes.HWND(window_handle),
             ctypes.byref(process_id),
         )
@@ -75,6 +81,21 @@ class WindowManager:
         from ctypes import wintypes
 
         kernel32 = ctypes.windll.kernel32
+        kernel32.OpenProcess.argtypes = [
+            wintypes.DWORD,
+            wintypes.BOOL,
+            wintypes.DWORD,
+        ]
+        kernel32.OpenProcess.restype = wintypes.HANDLE
+        kernel32.QueryFullProcessImageNameW.argtypes = [
+            wintypes.HANDLE,
+            wintypes.DWORD,
+            wintypes.LPWSTR,
+            ctypes.POINTER(wintypes.DWORD),
+        ]
+        kernel32.QueryFullProcessImageNameW.restype = wintypes.BOOL
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        kernel32.CloseHandle.restype = wintypes.BOOL
         process_handle = kernel32.OpenProcess(
             PROCESS_QUERY_LIMITED_INFORMATION,
             False,

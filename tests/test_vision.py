@@ -498,3 +498,59 @@ def test_binarize_accepts_boundary_thresholds(
     result = ImagePreprocessor().binarize(image, threshold=threshold)
 
     assert list(result.get_flattened_data()) == expected
+
+
+@pytest.mark.parametrize("language", [None, "", "   "])
+def test_ocr_rejects_invalid_language_configuration(
+    tmp_path: Path,
+    language: object,
+) -> None:
+    """Invalid language settings return an empty observation without OCR."""
+    image_path = tmp_path / "invalid-language.png"
+    Image.new("RGB", (20, 20), "white").save(image_path)
+
+    result = TextRecognition().extract_text(
+        image_path,
+        lang=language,  # type: ignore[arg-type]
+    )
+
+    assert result.source == "ocr:invalid-language.png"
+    assert result.confidence == 0.0
+    assert result.data == {"texts": [], "raw_count": 0}
+
+
+@pytest.mark.parametrize("raw_confidence", [None, "not-a-number"])
+def test_ocr_skips_tokens_with_unparseable_confidence(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    raw_confidence: object,
+) -> None:
+    """Tokens with malformed confidence values are counted but not accepted."""
+    image_path = tmp_path / "invalid-confidence.png"
+    fixture = Image.new("RGB", (100, 50), "white")
+    ImageDraw.Draw(fixture).point((10, 10), fill="black")
+    fixture.save(image_path)
+
+    def fake_image_to_data(
+        image: Image.Image,
+        *,
+        lang: str,
+        config: str,
+        output_type: object,
+    ) -> dict[str, list[object]]:
+        del image, lang, config, output_type
+        return {"text": ["INVALID"], "conf": [raw_confidence]}
+
+    monkeypatch.setattr(
+        "mt5_human.vision.text_recognition.pytesseract.image_to_data",
+        fake_image_to_data,
+    )
+
+    result = TextRecognition().extract_text(
+        image_path,
+        confidence_threshold=0.5,
+        lang="eng",
+    )
+
+    assert result.data == {"texts": [], "raw_count": 1}
+    assert result.confidence == 0.0

@@ -147,3 +147,9 @@ def test_manual_policy_is_immutable() -> None:
     policy = TradingPolicy()
     with pytest.raises(FrozenInstanceError):
         policy.manual_control_required = False  # type: ignore[misc]
+
+
+@pytest.mark.parametrize("action", [None, 1, True, object()])
+def test_trading_policy_rejects_non_string_action_names(action: object) -> None:
+    """Non-string action values are not classified as order actions."""
+    assert not TradingPolicy().is_order_action(action)  # type: ignore[arg-type]

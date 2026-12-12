@@ -96,3 +96,26 @@ def test_application_rejects_invalid_configuration(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match="app"):
         Application(config_path=str(config_path))
+
+
+def test_application_rejects_non_mapping_ocr_configuration(
+    tmp_path: Path,
+) -> None:
+    config_path = write_config(tmp_path)
+    config_path.write_text(
+        "app:\n  name: mt5-human\n  version: '1.00'\nocr: []\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(TypeError, match="ocr"):
+        Application(config_path=str(config_path))
+
+
+def test_application_initializes_default_collaborators(tmp_path: Path) -> None:
+    app = Application(config_path=str(write_config(tmp_path)))
+
+    assert app.pipeline is not None
+    assert app.dashboard is not None
+    assert app.state_manager is not None
+    assert app.event_bus is not None
+    assert app.lifecycle is not None

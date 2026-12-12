@@ -58,8 +58,10 @@ def _capture_live_terminal(
     if refreshed_window is None:
         raise SystemExit("MT5 window disappeared before screenshot capture")
     if (
-        refreshed_window.window_handle != window.window_handle
-        or refreshed_window.process_id != window.process_id
+        getattr(refreshed_window, "window_handle", None)
+        != getattr(window, "window_handle", None)
+        or getattr(refreshed_window, "process_id", None)
+        != getattr(window, "process_id", None)
     ):
         raise SystemExit(
             "MT5 window identity changed before screenshot capture; refusing capture"

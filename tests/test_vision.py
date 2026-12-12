@@ -263,3 +263,70 @@ def test_tesseract_path_is_configurable(monkeypatch: pytest.MonkeyPatch) -> None
 
     assert recognizer.tesseract_cmd == str(Path("tools") / "tesseract.exe")
     assert pytesseract.pytesseract.tesseract_cmd == recognizer.tesseract_cmd
+
+
+from mt5_human.vision.image_preprocessor import ImagePreprocessor
+
+
+def test_to_grayscale() -> None:
+    """A color image is returned as an independent grayscale image."""
+    image = Image.new("RGB", (2, 1))
+    image.putdata([(255, 0, 0), (0, 255, 0)])
+
+    result = ImagePreprocessor().to_grayscale(image)
+
+    assert result.mode == "L"
+    assert result.size == image.size
+
+
+def test_enhance_contrast() -> None:
+    """Contrast enhancement increases the distance from the midpoint."""
+    image = Image.new("L", (2, 1))
+    image.putdata([100, 150])
+
+    result = ImagePreprocessor().enhance_contrast(image)
+
+    assert result.getpixel((0, 0)) < 100
+    assert result.getpixel((1, 0)) > 150
+
+
+def test_binarize() -> None:
+    """Thresholding maps grayscale pixels to black or white."""
+    image = Image.new("L", (3, 1))
+    image.putdata([20, 128, 220])
+
+    result = ImagePreprocessor().binarize(image)
+
+    assert result.mode == "L"
+    assert list(result.getdata()) == [0, 255, 255]
+
+
+def test_original_image_unchanged() -> None:
+    """All preprocessing operations leave the caller's image untouched."""
+    image = Image.new("RGB", (2, 1))
+    image.putdata([(20, 40, 60), (180, 200, 220)])
+    original_pixels = list(image.getdata())
+    preprocessor = ImagePreprocessor()
+
+    preprocessor.to_grayscale(image)
+    preprocessor.enhance_contrast(image)
+    preprocessor.binarize(image)
+
+    assert image.mode == "RGB"
+    assert list(image.getdata()) == original_pixels
+
+
+def test_preprocessor_init() -> None:
+    """The preprocessor can be constructed without configuration."""
+    assert isinstance(ImagePreprocessor(), ImagePreprocessor)
+
+
+def test_preprocessor_accepts_image_path(tmp_path: Path) -> None:
+    """A path input is opened safely and returned as a processed image."""
+    image_path = tmp_path / "source.png"
+    Image.new("RGB", (2, 1), "red").save(image_path)
+
+    result = ImagePreprocessor().to_grayscale(image_path)
+
+    assert result.mode == "L"
+    assert result.size == (2, 1)

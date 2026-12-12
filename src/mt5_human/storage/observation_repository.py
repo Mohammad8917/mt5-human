@@ -37,23 +37,22 @@ class ObservationRepository:
             raise TypeError("obs must be an Observation instance")
 
         data_json = json.dumps(obs.data, ensure_ascii=False)
-        with closing(database.get_connection()) as connection:
-            with connection:
-                self._ensure_table(connection)
-                cursor = connection.execute(
-                    """
-                    INSERT INTO observations (
-                        source, timestamp, confidence, data
-                    ) VALUES (?, ?, ?, ?)
-                    """,
-                    (
-                        obs.source,
-                        obs.timestamp.isoformat(),
-                        obs.confidence,
-                        data_json,
-                    ),
-                )
-                observation_id = cursor.lastrowid
+        with closing(database.get_connection()) as connection, connection:
+            self._ensure_table(connection)
+            cursor = connection.execute(
+                """
+                INSERT INTO observations (
+                    source, timestamp, confidence, data
+                ) VALUES (?, ?, ?, ?)
+                """,
+                (
+                    obs.source,
+                    obs.timestamp.isoformat(),
+                    obs.confidence,
+                    data_json,
+                ),
+            )
+            observation_id = cursor.lastrowid
 
         if observation_id is None:
             raise RuntimeError("SQLite did not return an observation ID")

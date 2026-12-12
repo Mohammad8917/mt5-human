@@ -29,9 +29,12 @@ def _require_tesseract(language: str) -> None:
 def _font_path() -> Path:
     """Find a commonly installed font suitable for generated OCR fixtures."""
     candidates = (
-        Path("C:/Windows/Fonts/arial.ttf"),
+        Path("C:/Windows/Fonts/tahoma.ttf"),
         Path("C:/Windows/Fonts/segoeui.ttf"),
+        Path("/usr/share/fonts/truetype/noto/NotoNaskhArabic-Regular.ttf"),
+        Path("/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf"),
         Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+        Path("C:/Windows/Fonts/arial.ttf"),
         Path("/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf"),
     )
     for candidate in candidates:
@@ -48,17 +51,18 @@ def _make_text_image(
     rtl: bool = False,
 ) -> Path:
     """Create a high-contrast image fixture using a system TrueType font."""
-    image = Image.new("RGB", (1000, 240), "white")
+    image = Image.new("RGB", (1800, 360), "white")
     draw = ImageDraw.Draw(image)
     font = ImageFont.truetype(str(_font_path()), size=size)
     if rtl:
         draw.text(
-            (30, 45),
+            (1750, 70),
             text,
             fill="black",
             font=font,
             direction="rtl",
             language="fa",
+            anchor="rt",
         )
     else:
         draw.text((30, 45), text, fill="black", font=font)
@@ -158,8 +162,8 @@ def test_ocr_persian_language(tmp_path: Path) -> None:
     _require_tesseract("fas")
     image_path = _make_text_image(
         tmp_path / "persian.png",
-        "سلام دنیا",
-        size=110,
+        "سلام دنیا این یک آزمون متن فارسی است",
+        size=100,
         rtl=True,
     )
 

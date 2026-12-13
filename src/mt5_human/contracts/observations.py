@@ -101,7 +101,7 @@ class Observation:
 
         object.__setattr__(self, "source", source)
         object.__setattr__(self, "timestamp", resolved_timestamp)
-        object.__setattr__(self, "confidence", float(confidence))
+        object.__setattr__(self, "confidence", confidence)
         object.__setattr__(self, "_data", _freeze_value(resolved_data, set()))
 
     @property

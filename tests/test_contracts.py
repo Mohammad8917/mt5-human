@@ -5,6 +5,7 @@ Version: v1.00
 Python: 3.13.17+
 """
 
+import json
 from dataclasses import FrozenInstanceError
 from datetime import datetime
 from pathlib import Path
@@ -16,7 +17,7 @@ from mt5_human.contracts.observations import Observation
 
 
 def test_valid_observation() -> None:
-    """A valid observation is constructed with the supplied values."""
+    """A valid observation retains values without retaining mutable aliases."""
     timestamp = datetime(2026, 12, 12, 10, 30)
     data = {"symbol": "EURUSD"}
 
@@ -30,7 +31,8 @@ def test_valid_observation() -> None:
     assert observation.source == "screen"
     assert observation.timestamp == timestamp
     assert observation.confidence == 0.85
-    assert observation.data is data
+    assert observation.data == data
+    assert observation.data is not data
 
 
 def test_confidence_too_high() -> None:
@@ -83,13 +85,75 @@ def test_immutability() -> None:
         observation.confidence = 0.9
 
 
-def test_data_mutable() -> None:
-    """Known limitation: data is mutable despite frozen=True."""
-    observation = Observation(source="screen")
+def test_data_is_deeply_immutable() -> None:
+    """Top-level and nested JSON containers reject ordinary mutation."""
+    observation = Observation(
+        source="screen",
+        data={"nested": {"items": ["first", {"value": 1}]}},
+    )
 
-    observation.data["key"] = "value"
+    with pytest.raises(TypeError, match="immutable"):
+        observation.data["key"] = "value"
 
-    assert observation.data == {"key": "value"}
+    with pytest.raises(TypeError, match="immutable"):
+        observation.data["nested"]["key"] = "value"
+
+    with pytest.raises(TypeError, match="immutable"):
+        observation.data["nested"]["items"].append("second")
+
+    with pytest.raises(TypeError, match="immutable"):
+        observation.data["nested"]["items"][1]["value"] = 2
+
+
+def test_data_does_not_retain_nested_input_aliases() -> None:
+    """Mutating caller-owned containers cannot change an observation."""
+    nested = {"items": ["before"]}
+    data = {"nested": nested}
+    observation = Observation(source="screen", data=data)
+
+    nested["items"].append("after")
+    data["new"] = "value"
+
+    assert observation.data == {"nested": {"items": ["before"]}}
+
+
+def test_data_rejects_non_mapping_root() -> None:
+    """The public data field must be a dictionary."""
+    with pytest.raises(TypeError, match="data must be a dictionary"):
+        Observation(source="screen", data=[])  # type: ignore[arg-type]
+
+
+def test_data_rejects_non_string_object_keys() -> None:
+    """JSON object keys must be strings for deterministic serialization."""
+    with pytest.raises(TypeError, match="keys must be strings"):
+        Observation(source="screen", data={1: "value"})  # type: ignore[dict-item]
+
+
+def test_data_rejects_non_json_values() -> None:
+    """Unsupported Python objects are rejected at the contract boundary."""
+    with pytest.raises(TypeError, match="unsupported value type"):
+        Observation(source="screen", data={"value": object()})
+
+
+def test_data_rejects_non_finite_numbers() -> None:
+    """NaN and infinities are excluded from portable JSON data."""
+    with pytest.raises(ValueError, match="finite"):
+        Observation(source="screen", data={"value": float("nan")})
+
+
+def test_data_remains_json_serializable() -> None:
+    """Frozen containers remain compatible with the standard JSON encoder."""
+    observation = Observation(
+        source="screen",
+        data={"nested": {"items": ["first", 2]}, "symbol": "EURUSD"},
+    )
+
+    serialized = json.dumps(observation.data, ensure_ascii=False)
+
+    assert json.loads(serialized) == {
+        "nested": {"items": ["first", 2]},
+        "symbol": "EURUSD",
+    }
 
 
 def test_nonexistent_file(tmp_path: Path) -> None:

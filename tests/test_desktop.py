@@ -143,21 +143,32 @@ def test_find_mt5_window_uses_native_physical_geometry_and_dpi(
         def SetProcessDpiAwarenessContext(self, context: object) -> int:
             return 1
 
-        def GetWindowRect(self, handle: object, pointer: object) -> int:
-            rect = ctypes.cast(pointer, ctypes.POINTER(wintypes.RECT)).contents
-            rect.left = 40
-            rect.top = 60
-            rect.right = 1640
-            rect.bottom = 960
-            return 1
-
         def GetDpiForWindow(self, handle: object) -> int:
             return 144
 
+    def get_frame_bounds(
+        handle: object,
+        attribute: int,
+        pointer: object,
+        size: int,
+    ) -> int:
+        rect = ctypes.cast(pointer, ctypes.POINTER(wintypes.RECT)).contents
+        rect.left = 0
+        rect.top = 0
+        rect.right = 1366
+        rect.bottom = 720
+        return 0
+
+    from unittest.mock import Mock
+
+    dwm_get_attribute = Mock(side_effect=get_frame_bounds)
     monkeypatch.setattr(
         window_manager_module.ctypes,
         "windll",
-        SimpleNamespace(user32=FakeUser32()),
+        SimpleNamespace(
+            user32=FakeUser32(),
+            dwmapi=SimpleNamespace(DwmGetWindowAttribute=dwm_get_attribute),
+        ),
         raising=False,
     )
     window = SimpleNamespace(title="MetaTrader 5", _hWnd=321)
@@ -181,10 +192,10 @@ def test_find_mt5_window_uses_native_physical_geometry_and_dpi(
 
     assert result == WindowInfo(
         "MetaTrader 5",
-        40,
-        60,
-        1600,
-        900,
+        0,
+        0,
+        1366,
+        720,
         dpi_scale=1.5,
         window_handle=321,
         process_id=456,
@@ -1334,19 +1345,23 @@ def test_dpi_awareness_wraps_native_os_errors(
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="native DPI APIs require Windows")
-def test_native_window_geometry_fails_when_get_window_rect_fails(
+def test_native_window_geometry_fails_when_dwm_query_fails(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    from unittest.mock import Mock
+
     from mt5_human.desktop import window_manager as window_manager_module
 
     fake_user32 = SimpleNamespace(
         SetProcessDpiAwarenessContext=lambda context: 1,
-        GetWindowRect=lambda handle, pointer: 0,
+    )
+    fake_dwm = SimpleNamespace(
+        DwmGetWindowAttribute=Mock(return_value=0x80004005),
     )
     monkeypatch.setattr(
         window_manager_module.ctypes,
         "windll",
-        SimpleNamespace(user32=fake_user32),
+        SimpleNamespace(user32=fake_user32, dwmapi=fake_dwm),
         raising=False,
     )
     window = SimpleNamespace(title="MetaTrader 5", _hWnd=321)
@@ -1366,7 +1381,7 @@ def test_native_window_geometry_fails_when_get_window_rect_fails(
         SimpleNamespace(getWindowsWithTitle=lambda title: [window]),
     )
 
-    with pytest.raises(OSError, match="GetWindowRect failed"):
+    with pytest.raises(OSError, match="DwmGetWindowAttribute failed"):
         WindowManager().find_mt5_window()
 
 
@@ -1382,18 +1397,30 @@ def test_native_window_geometry_defaults_to_96_dpi_when_api_is_unavailable(
         def SetProcessDpiAwarenessContext(self, context: object) -> int:
             return 1
 
-        def GetWindowRect(self, handle: object, pointer: object) -> int:
-            rect = ctypes.cast(pointer, ctypes.POINTER(wintypes.RECT)).contents
-            rect.left = 10
-            rect.top = 20
-            rect.right = 810
-            rect.bottom = 620
-            return 1
+    def get_frame_bounds(
+        handle: object,
+        attribute: int,
+        pointer: object,
+        size: int,
+    ) -> int:
+        rect = ctypes.cast(pointer, ctypes.POINTER(wintypes.RECT)).contents
+        rect.left = 10
+        rect.top = 20
+        rect.right = 810
+        rect.bottom = 620
+        return 0
+
+    from unittest.mock import Mock
 
     monkeypatch.setattr(
         window_manager_module.ctypes,
         "windll",
-        SimpleNamespace(user32=FakeUser32()),
+        SimpleNamespace(
+            user32=FakeUser32(),
+            dwmapi=SimpleNamespace(
+                DwmGetWindowAttribute=Mock(side_effect=get_frame_bounds)
+            ),
+        ),
         raising=False,
     )
     window = SimpleNamespace(title="MetaTrader 5", _hWnd=321)
@@ -1464,6 +1491,44 @@ def test_activate_rejects_ambiguous_verified_windows(
     assert result is False
     assert calls == []
     assert "Expected one verified MT5 window for activation; found 2" in caplog.text
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="native DWM APIs require Windows")
+def test_native_window_geometry_rejects_invalid_dwm_bounds(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from ctypes import wintypes
+    from unittest.mock import Mock
+
+    from mt5_human.desktop import window_manager as module
+
+    def get_invalid_bounds(
+        handle: object,
+        attribute: int,
+        pointer: object,
+        size: int,
+    ) -> int:
+        rect = ctypes.cast(pointer, ctypes.POINTER(wintypes.RECT)).contents
+        rect.left = 100
+        rect.top = 100
+        rect.right = 100
+        rect.bottom = 500
+        return 0
+
+    monkeypatch.setattr(
+        module.ctypes,
+        "windll",
+        SimpleNamespace(
+            user32=SimpleNamespace(GetDpiForWindow=lambda handle: 96),
+            dwmapi=SimpleNamespace(
+                DwmGetWindowAttribute=Mock(side_effect=get_invalid_bounds)
+            ),
+        ),
+        raising=False,
+    )
+
+    with pytest.raises(OSError, match="invalid visible frame bounds"):
+        WindowManager._physical_geometry(SimpleNamespace(_hWnd=321))
 
 
 def test_physical_geometry_uses_window_coordinates_outside_windows(

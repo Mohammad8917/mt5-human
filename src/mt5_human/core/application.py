@@ -21,6 +21,9 @@ from mt5_human.interaction.permissions.interaction_guard import InteractionGuard
 from mt5_human.interface.analysis_panel import AnalysisPanel
 from mt5_human.interface.dashboard import Dashboard
 from mt5_human.interface.terminal_panel import TerminalPanel
+from mt5_human.storage.analysis_repository import AnalysisRepository
+from mt5_human.storage.observation_repository import ObservationRepository
+from mt5_human.storage.screenshot_repository import ScreenshotRepository
 
 logger = logging.getLogger(__name__)
 
@@ -39,8 +42,11 @@ class Application:
         interaction_guard: InteractionGuard | None = None,
         analysis_panel: AnalysisPanel | None = None,
         terminal_panel: TerminalPanel | None = None,
+        observation_repository: ObservationRepository | None = None,
+        screenshot_repository: ScreenshotRepository | None = None,
+        analysis_repository: AnalysisRepository | None = None,
     ) -> None:
-        """Load settings and initialize the application collaborators."""
+        """Load settings and compose one shared persistence graph."""
         self.config: dict[str, Any] = Configuration(config_path).load()
         ocr_settings = self.config.get("ocr", {})
         if not isinstance(ocr_settings, dict):
@@ -56,6 +62,7 @@ class Application:
 
         language = ocr_settings.get("languages", "fas+eng")
         threshold = ocr_settings.get("confidence_threshold", 0.5)
+
         if state_manager is not None:
             self.state_manager = state_manager
         elif lifecycle is not None:
@@ -66,18 +73,54 @@ class Application:
         if lifecycle is not None and lifecycle.state_manager is not self.state_manager:
             raise ValueError("lifecycle and state_manager must share one state source")
 
+        # Reuse repositories already owned by an injected pipeline when possible.
+        # Explicit arguments take precedence and are passed to every read-side view.
+        self.observation_repository = (
+            observation_repository
+            if observation_repository is not None
+            else getattr(pipeline, "observation_repository", None)
+        ) or ObservationRepository()
+        self.screenshot_repository = (
+            screenshot_repository
+            if screenshot_repository is not None
+            else getattr(pipeline, "screenshot_repository", None)
+        ) or ScreenshotRepository()
+        self.analysis_repository = (
+            analysis_repository
+            if analysis_repository is not None
+            else getattr(pipeline, "analysis_repository", None)
+        ) or AnalysisRepository()
+
         self.pipeline = pipeline if pipeline is not None else ObservationPipeline(
+            observation_repository=self.observation_repository,
+            screenshot_repository=self.screenshot_repository,
+            analysis_repository=self.analysis_repository,
             ocr_language=language,
             confidence_threshold=threshold,
         )
-        self.dashboard = dashboard if dashboard is not None else Dashboard()
+        self.dashboard = (
+            dashboard
+            if dashboard is not None
+            else Dashboard(
+                observation_repository=self.observation_repository,
+                analysis_repository=self.analysis_repository,
+            )
+        )
         self.event_bus = event_bus if event_bus is not None else EventBus()
         self.lifecycle = lifecycle if lifecycle is not None else Lifecycle(self.state_manager)
         self.interaction_guard = (
             interaction_guard if interaction_guard is not None else InteractionGuard()
         )
-        self.analysis_panel = analysis_panel if analysis_panel is not None else AnalysisPanel()
-        self.terminal_panel = terminal_panel if terminal_panel is not None else TerminalPanel()
+        self.analysis_panel = (
+            analysis_panel
+            if analysis_panel is not None
+            else AnalysisPanel(self.analysis_repository)
+        )
+        self.terminal_panel = (
+            terminal_panel
+            if terminal_panel is not None
+            else TerminalPanel(self.observation_repository)
+        )
         self.state_manager.subscribe(self._publish_state_change)
 
     def _publish_state_change(self, state: AppState) -> None:
@@ -109,9 +152,9 @@ class Application:
             if window_info is not None:
                 self.terminal_panel.show_window_info(window_info)
             self.terminal_panel.show_desktop_state(desktop_state)
-            self.terminal_panel.show_recent_observations()
+            self.dashboard.show_observations()
             self.analysis_panel.show_report(report)
-            self.analysis_panel.show_recent_reports()
+            self.dashboard.show_reports()
             self.dashboard.show_status()
             logger.info("Visual analysis completed: %s", report.conclusion)
             return report

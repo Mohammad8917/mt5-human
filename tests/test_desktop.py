@@ -244,7 +244,8 @@ def test_find_mt5_window_uses_native_physical_geometry_and_dpi(
     )
     assert get_dpi.argtypes == [wintypes.HWND]
     assert get_dpi.restype is wintypes.UINT
-    get_dpi.assert_called_once_with(wintypes.HWND(321))
+    assert get_dpi.call_count == 1
+    assert get_dpi.call_args.args[0].value == 321
 
 
 

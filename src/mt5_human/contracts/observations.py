@@ -77,12 +77,12 @@ class Observation:
     def __init__(
         self,
         source: str,
-        timestamp: datetime | None = None,
+        timestamp: datetime = cast(datetime, _MISSING),
         confidence: float = 0.0,
         data: dict[str, Any] = cast(dict[str, Any], _MISSING),
     ) -> None:
         """Validate inputs and retain a detached, recursively immutable data copy."""
-        resolved_timestamp = datetime.now() if timestamp is None else timestamp
+        resolved_timestamp = datetime.now() if timestamp is _MISSING else timestamp
         resolved_data = {} if data is _MISSING else data
 
         if not isinstance(source, str) or not source.strip():

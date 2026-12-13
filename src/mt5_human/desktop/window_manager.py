@@ -135,8 +135,8 @@ class WindowManager:
             if set_context is not None:
                 set_context.argtypes = [wintypes.HANDLE]
                 set_context.restype = wintypes.BOOL
-                if set_context(wintypes.HANDLE(-4)):
-                    return
+                # Do not return on success: a thread-specific DPI context can
+                # override the process default, so verify this calling thread.
 
             # A manifest or earlier initialization may already have fixed the
             # process context. Verify exact PMv2 identity; PER_MONITOR alone is

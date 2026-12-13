@@ -22,7 +22,6 @@ from mt5_human.desktop.screen_capture import ScreenCapture
 from mt5_human.desktop.window_focus import WindowFocus
 from mt5_human.desktop.window_manager import WindowInfo, WindowManager
 
-
 _NATIVE_ENABLE_PER_MONITOR_DPI_AWARENESS = (
     WindowManager._enable_per_monitor_dpi_awareness
 )

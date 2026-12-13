@@ -30,14 +30,14 @@ def make_ocr(*texts: str) -> Observation:
 def test_extract_symbol(reader: ChartReader) -> None:
     result = reader.read_chart(make_ocr("EURUSD"))
     assert result.data["symbol"] == "EURUSD"
-    assert result.data["all_symbols"] == ["EURUSD"]
+    assert result.data["all_symbols"] == ("EURUSD",)
 
 
 def test_extract_timeframe(reader: ChartReader) -> None:
     result = reader.read_chart(make_ocr("M15"))
     assert result.data["symbol"] is None
     assert result.data["timeframe"] == "M15"
-    assert result.data["all_timeframes"] == ["M15"]
+    assert result.data["all_timeframes"] == ("M15",)
 
 
 def test_extract_both(reader: ChartReader) -> None:
@@ -49,18 +49,18 @@ def test_extract_both(reader: ChartReader) -> None:
 def test_no_symbol(reader: ChartReader) -> None:
     result = reader.read_chart(make_ocr("1.2345", "M15"))
     assert result.data["symbol"] is None
-    assert result.data["all_symbols"] == []
+    assert result.data["all_symbols"] == ()
 
 
 def test_no_timeframe(reader: ChartReader) -> None:
     result = reader.read_chart(make_ocr("EURUSD", "1.2345"))
     assert result.data["timeframe"] is None
-    assert result.data["all_timeframes"] == []
+    assert result.data["all_timeframes"] == ()
 
 
 def test_blacklist(reader: ChartReader) -> None:
     result = reader.read_chart(make_ocr("MT5 THE EURUSD"))
-    assert result.data["all_symbols"] == ["EURUSD"]
+    assert result.data["all_symbols"] == ("EURUSD",)
 
 
 def test_observation_source(reader: ChartReader) -> None:
@@ -95,7 +95,7 @@ def test_market_pair_is_preferred_over_broker_window_labels(
     )
 
     assert result.data["symbol"] == "XAUUSD"
-    assert result.data["all_symbols"] == ["XAUUSD"]
+    assert result.data["all_symbols"] == ("XAUUSD",)
     assert result.data["timeframe"] == "M5"
 
 
@@ -107,7 +107,7 @@ def test_broker_window_labels_are_not_reported_as_market_symbols(
     )
 
     assert result.data["symbol"] is None
-    assert result.data["all_symbols"] == []
+    assert result.data["all_symbols"] == ()
 
 
 @pytest.mark.parametrize(
@@ -121,8 +121,8 @@ def test_supported_timeframes(reader: ChartReader, timeframe: str) -> None:
 
 def test_deduplicates_symbols_and_timeframes(reader: ChartReader) -> None:
     result = reader.read_chart(make_ocr("EURUSD M15", "EURUSD", "GBPUSD H1"))
-    assert result.data["all_symbols"] == ["EURUSD", "GBPUSD"]
-    assert result.data["all_timeframes"] == ["M15", "H1"]
+    assert result.data["all_symbols"] == ("EURUSD", "GBPUSD")
+    assert result.data["all_timeframes"] == ("M15", "H1")
 
 
 def test_preserves_timestamp_and_confidence(reader: ChartReader) -> None:
@@ -138,8 +138,8 @@ def test_invalid_text_payload_returns_empty_metadata(reader: ChartReader) -> Non
     assert result.data == {
         "symbol": None,
         "timeframe": None,
-        "all_symbols": [],
-        "all_timeframes": [],
+        "all_symbols": (),
+        "all_timeframes": (),
     }
 
 
@@ -158,12 +158,12 @@ def test_accepts_single_string_text_payload(reader: ChartReader) -> None:
 
     assert result.data["symbol"] == "EURUSD"
     assert result.data["timeframe"] == "M15"
-    assert result.data["all_symbols"] == ["EURUSD"]
-    assert result.data["all_timeframes"] == ["M15"]
+    assert result.data["all_symbols"] == ("EURUSD",)
+    assert result.data["all_timeframes"] == ("M15",)
 
 
 def test_deduplicates_repeated_timeframe_matches(reader: ChartReader) -> None:
     result = reader.read_chart(make_ocr("EURUSD M15 M15"))
 
     assert result.data["timeframe"] == "M15"
-    assert result.data["all_timeframes"] == ["M15"]
+    assert result.data["all_timeframes"] == ("M15",)

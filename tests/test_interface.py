@@ -16,7 +16,6 @@ from mt5_human.intelligence.reasoning.analysis_report import AnalysisReport
 from mt5_human.interface import AnalysisPanel, Dashboard, TerminalPanel
 from mt5_human.storage.analysis_repository import AnalysisRepository
 from mt5_human.storage.observation_repository import ObservationRepository
-from mt5_human.storage.screenshot_repository import ScreenshotRepository
 
 
 class FakeObservationRepository:

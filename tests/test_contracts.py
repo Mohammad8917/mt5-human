@@ -34,6 +34,11 @@ def test_timestamp_rejects_non_datetime_values() -> None:
         Observation(source="screen", timestamp="2026-12-12")  # type: ignore[arg-type]
 
 
+def test_explicit_none_timestamp_is_rejected() -> None:
+    with pytest.raises(TypeError, match="timestamp"):
+        Observation(source="screen", timestamp=None)  # type: ignore[arg-type]
+
+
 def test_confidence_too_high() -> None:
     with pytest.raises(ValueError, match="confidence"):
         Observation(source="screen", confidence=1.5)

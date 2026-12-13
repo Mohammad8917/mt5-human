@@ -5,6 +5,8 @@ Version: v1.00
 Python: 3.13.17+
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Iterable, NoReturn

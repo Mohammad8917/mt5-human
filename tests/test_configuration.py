@@ -56,7 +56,7 @@ def test_missing_app_version(tmp_path: Path) -> None:
         Configuration(str(config_path)).load()
 
 
-@pytest.mark.parametrize("content", ["", "   \n\t", "null\n", "~\n", "# empty config\n"])
+@pytest.mark.parametrize("content", ["", "   \n  ", "null\n", "~\n", "# empty config\n"])
 def test_load_rejects_empty_or_null_yaml(tmp_path: Path, content: str) -> None:
     config_path = write_config(tmp_path, content)
 

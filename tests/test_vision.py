@@ -663,3 +663,52 @@ def test_coordinate_mapper_rejects_screen_y_outside_window() -> None:
 
     with pytest.raises(ValueError, match="screen_y is outside"):
         CoordinateMapper().screen_to_image(100, 800, window)
+
+
+def test_image_rect_to_screen_preserves_scaled_region_bounds() -> None:
+    """Image rectangles map to physical pixels without losing thin edge coverage."""
+    window = WindowInfo(
+        title="MetaTrader 5",
+        left=-1600,
+        top=100,
+        width=1600,
+        height=900,
+        dpi_scale=1.5,
+    )
+
+    assert CoordinateMapper().image_rect_to_screen(
+        (100, 50, 200, 100),
+        window,
+        image_size=(800, 450),
+    ) == (-1400, 200, 400, 200)
+
+
+def test_image_rect_to_screen_rejects_out_of_image_regions() -> None:
+    """A malformed OCR region cannot map outside the captured image."""
+    window = WindowInfo("MetaTrader 5", 0, 0, 800, 600)
+
+    with pytest.raises(ValueError, match="outside the image bounds"):
+        CoordinateMapper().image_rect_to_screen(
+            (790, 590, 20, 20),
+            window,
+        )
+
+
+def test_image_rect_to_screen_rejects_boolean_geometry() -> None:
+    """Boolean values are not accepted as image rectangle coordinates."""
+    window = WindowInfo("MetaTrader 5", 0, 0, 800, 600)
+
+    with pytest.raises(TypeError, match="left must be an integer"):
+        CoordinateMapper().image_rect_to_screen(
+            (True, 0, 10, 10),  # type: ignore[arg-type]
+            window,
+        )
+
+
+def test_coordinate_mapper_rejects_window_outside_desktop_snapshot() -> None:
+    """A desktop snapshot cannot authorize coordinates for another window."""
+    window = WindowInfo("MetaTrader 5", 1800, 900, 800, 600)
+    desktop = DesktopState(1920, 1080, window_info=window)
+
+    with pytest.raises(ValueError, match="outside the desktop bounds"):
+        CoordinateMapper().screen_to_image(1800, 900, desktop)

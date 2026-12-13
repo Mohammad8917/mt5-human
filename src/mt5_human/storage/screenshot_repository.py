@@ -59,8 +59,17 @@ class ScreenshotRepository:
             raise RuntimeError("SQLite did not return a screenshot evidence ID")
         return int(evidence_id)
 
+    @staticmethod
+    def _validate_id(evidence_id: int) -> None:
+        """Require a positive integer database identifier."""
+        if isinstance(evidence_id, bool) or not isinstance(evidence_id, int):
+            raise TypeError("evidence_id must be an integer")
+        if evidence_id <= 0:
+            raise ValueError("evidence_id must be positive")
+
     def get_by_id(self, evidence_id: int) -> VisualEvidence | None:
         """Return screenshot evidence by ID, or None when it does not exist."""
+        self._validate_id(evidence_id)
         with closing(database.get_connection()) as connection:
             self._ensure_table(connection)
             row = connection.execute(
@@ -77,19 +86,26 @@ class ScreenshotRepository:
 
         return self._row_to_evidence(row)
 
-    def get_all(self) -> list[VisualEvidence]:
-        """Return all screenshot evidence in insertion order."""
+    def get_all_with_ids(self) -> list[tuple[int, VisualEvidence]]:
+        """Return screenshot evidence IDs with records in insertion order."""
         with closing(database.get_connection()) as connection:
             self._ensure_table(connection)
             rows = connection.execute(
                 """
-                SELECT image_path, timestamp, region, integrity_hash
+                SELECT id, image_path, timestamp, region, integrity_hash
                 FROM screenshot_evidence
                 ORDER BY id ASC
                 """
             ).fetchall()
 
-        return [self._row_to_evidence(row) for row in rows]
+        return [
+            (int(row[0]), self._row_to_evidence(row[1:]))
+            for row in rows
+        ]
+
+    def get_all(self) -> list[VisualEvidence]:
+        """Return screenshot evidence without storage metadata."""
+        return [evidence for _, evidence in self.get_all_with_ids()]
 
     @staticmethod
     def _row_to_evidence(

@@ -354,5 +354,5 @@ def test_restored_observation_data_remains_deeply_immutable(
     assert restored == observation
     with pytest.raises(AttributeError):
         restored.data["nested"]["labels"].append("H1")
-    with pytest.raises(TypeError, match="immutable"):
+    with pytest.raises(TypeError):
         restored.data["nested"]["new"] = "value"

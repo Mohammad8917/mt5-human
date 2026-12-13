@@ -16,7 +16,7 @@ Running the application from the repository root performs this workflow:
 6. Run Tesseract OCR using the configured language and confidence threshold.
 7. Extract visible chart symbol and timeframe labels from OCR text.
 8. Persist screenshot evidence, OCR and chart observations, and an evidence-backed analysis report in SQLite.
-9. Publish application lifecycle and completion events and display the stored-record counts.
+9. Publish application lifecycle and completion events, display recent observations and reports, and show stored-record counts. The pipeline, dashboard, and panels share one application-composed set of SQLite repositories.
 
 The chart reader currently extracts visible labels only. It does not perform technical analysis or produce trading signals. The report explicitly requires human review and does not generate a trading recommendation.
 
@@ -55,6 +55,7 @@ Edit `config/application.yaml`:
 - `desktop.screenshot_directory`: destination for captured PNG files.
 - `ocr.languages`: Tesseract language expression, currently `fas+eng`.
 - `ocr.confidence_threshold`: minimum OCR confidence, from `0.0` to `1.0`.
+- `ocr.binarization_threshold`: optional grayscale threshold from `0` to `255`; `null` disables binarization. Keep it disabled unless the target terminal theme and OCR language have been validated with representative screenshots.
 
 The application expects to be started from the repository root so the relative configuration and data paths resolve consistently.
 

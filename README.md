@@ -110,7 +110,7 @@ src/mt5_human/
 
 - The live capture-to-OCR-to-chart-label-to-SQLite-report path is implemented as the current vertical slice. OCR word boxes are mapped to physical screen rectangles only when matching capture geometry is supplied.
 - Observation, analysis-report, and screenshot-evidence lists expose persistent IDs; each record type supports strict ID lookup and read-only display.
-- The interaction permission policy is deny-first. Authorization is not execution: a general mouse/keyboard executor is intentionally not part of this workflow and must not be added without a separately reviewed action contract, target validation, and human-confirmation boundary.
+- The interaction permission policy is deny-first. Authorization decisions are published as audit-only events with `execution_performed=false`; authorization is not execution. A general mouse/keyboard executor is intentionally not part of this workflow and must not be added without a separately reviewed action contract, target validation, and human-confirmation boundary.
 - Chart interpretation is limited to OCR-derived symbol and timeframe labels.
 - Advanced market-structure analysis, signals, backtesting, and automated trading are not implemented. Automated order execution is prohibited by design.
 - Unit and integration tests verify software behavior; a successful live run on the target Windows machine is still required to validate the installed MT5 terminal, window title, Tesseract languages, display geometry, and screenshot quality.

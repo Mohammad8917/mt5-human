@@ -29,6 +29,11 @@ def test_valid_observation() -> None:
     assert observation.data is not data
 
 
+def test_timestamp_rejects_non_datetime_values() -> None:
+    with pytest.raises(TypeError, match="timestamp"):
+        Observation(source="screen", timestamp="2026-12-12")  # type: ignore[arg-type]
+
+
 def test_confidence_too_high() -> None:
     with pytest.raises(ValueError, match="confidence"):
         Observation(source="screen", confidence=1.5)
@@ -83,6 +88,8 @@ def test_data_is_deeply_immutable() -> None:
     )
     with pytest.raises(TypeError):
         observation.data["key"] = "value"  # type: ignore[index]
+    with pytest.raises(TypeError):
+        dict.__setitem__(observation.data, "bypass", "blocked")  # type: ignore[arg-type]
     with pytest.raises(TypeError):
         observation.data["nested"]["key"] = "value"  # type: ignore[index]
     with pytest.raises(AttributeError):

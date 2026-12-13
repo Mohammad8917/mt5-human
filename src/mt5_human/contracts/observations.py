@@ -7,7 +7,7 @@ Python: 3.13.17+
 
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Callable, Iterable, NoReturn
+from typing import Any, Iterable, NoReturn
 
 
 def _immutable() -> NoReturn:
@@ -46,7 +46,7 @@ class _FrozenDict(dict[str, Any]):
 class _FrozenList(list[Any]):
     """A JSON-serializable list that rejects normal mutation operations."""
 
-    def __setitem__(self, index: int | slice, value: Any) -> None:
+    def __setitem__(self, index: Any, value: Any) -> None:
         _immutable()
 
     def __delitem__(self, index: int | slice) -> None:
@@ -61,10 +61,10 @@ class _FrozenList(list[Any]):
     def extend(self, iterable: Iterable[Any]) -> None:
         _immutable()
 
-    def insert(self, index: int, item: Any) -> None:
+    def insert(self, index: Any, item: Any) -> None:
         _immutable()
 
-    def pop(self, index: int = -1) -> Any:
+    def pop(self, index: Any = -1) -> Any:
         _immutable()
 
     def remove(self, item: Any) -> None:
@@ -74,14 +74,14 @@ class _FrozenList(list[Any]):
         _immutable()
 
     def sort(
-        self, *, key: Callable[[Any], Any] | None = None, reverse: bool = False
+        self, *, key: Any = None, reverse: bool = False
     ) -> None:
         _immutable()
 
     def __iadd__(self, values: Iterable[Any]) -> _FrozenList:
         _immutable()
 
-    def __imul__(self, count: int) -> _FrozenList:
+    def __imul__(self, count: Any) -> _FrozenList:
         _immutable()
 
 

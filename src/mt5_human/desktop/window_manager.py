@@ -123,30 +123,47 @@ class WindowManager:
 
     @staticmethod
     def _enable_per_monitor_dpi_awareness() -> None:
-        """Request per-monitor-v2 coordinates before reading Windows geometry."""
+        """Require the exact Per-Monitor-V2 context before reading screen geometry."""
         if sys.platform != "win32":
             return
+
+        from ctypes import wintypes
+
         try:
             user32 = ctypes.windll.user32
-            setter = getattr(user32, "SetProcessDpiAwarenessContext", None)
-            if setter is not None and setter(ctypes.c_void_p(-4)):
+            set_context = getattr(user32, "SetProcessDpiAwarenessContext", None)
+            if set_context is not None:
+                set_context.argtypes = [wintypes.HANDLE]
+                set_context.restype = wintypes.BOOL
+                if set_context(wintypes.HANDLE(-4)):
+                    return
+
+            # A manifest or earlier initialization may already have fixed the
+            # process context. Verify exact PMv2 identity; PER_MONITOR alone is
+            # insufficient because it also accepts the older PMv1 context.
+            get_context = getattr(user32, "GetThreadDpiAwarenessContext", None)
+            contexts_equal = getattr(user32, "AreDpiAwarenessContextsEqual", None)
+            if get_context is None or contexts_equal is None:
+                raise RuntimeError(
+                    "Per-monitor-v2 DPI context cannot be verified on this Windows host"
+                )
+
+            get_context.argtypes = []
+            get_context.restype = wintypes.HANDLE
+            contexts_equal.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+            contexts_equal.restype = wintypes.BOOL
+
+            current_context = get_context()
+            per_monitor_v2 = wintypes.HANDLE(-4)
+            if contexts_equal(current_context, per_monitor_v2):
                 return
 
-            # A host manifest may have fixed awareness before this module loaded.
-            context_getter = getattr(user32, "GetThreadDpiAwarenessContext", None)
-            awareness_getter = getattr(user32, "GetAwarenessFromDpiAwarenessContext", None)
-            if (
-                context_getter is not None
-                and awareness_getter is not None
-                and int(awareness_getter(context_getter())) == 2
-            ):
-                return
             raise RuntimeError(
-                "Per-monitor DPI awareness is required for reliable MT5 coordinates"
+                "Per-monitor-v2 DPI awareness is required for reliable MT5 coordinates"
             )
-        except (AttributeError, OSError) as error:
+        except (AttributeError, OSError, TypeError, ctypes.ArgumentError) as error:
             raise RuntimeError(
-                "Unable to establish per-monitor DPI awareness for MT5 coordinates"
+                "Unable to establish per-monitor-v2 DPI awareness for MT5 coordinates"
             ) from error
 
     @staticmethod
@@ -184,8 +201,14 @@ class WindowManager:
                 raise OSError("DWM returned invalid visible frame bounds for MT5")
 
             dpi_getter = getattr(ctypes.windll.user32, "GetDpiForWindow", None)
-            dpi = int(dpi_getter(native_handle)) if dpi_getter else 96
-            scale = dpi / 96.0 if dpi > 0 else 1.0
+            if dpi_getter is None:
+                raise OSError("GetDpiForWindow is unavailable; refusing unknown DPI metadata")
+            dpi_getter.argtypes = [wintypes.HWND]
+            dpi_getter.restype = wintypes.UINT
+            dpi = int(dpi_getter(native_handle))
+            if dpi <= 0:
+                raise OSError("GetDpiForWindow returned an invalid DPI value")
+            scale = dpi / 96.0
             return rect.left, rect.top, width, height, scale
 
         return window.left, window.top, window.width, window.height, 1.0

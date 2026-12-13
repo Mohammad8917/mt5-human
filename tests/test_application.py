@@ -37,7 +37,7 @@ def make_report() -> AnalysisReport:
 def test_application_runs_pipeline_and_publishes_completion(
     tmp_path: Path,
 ) -> None:
-    calls: list[Path] = []
+    calls: list[object] = []
     report = make_report()
 
     class FakePipeline:
@@ -46,8 +46,14 @@ def test_application_runs_pipeline_and_publishes_completion(
             return report
 
     class FakeDashboard:
+        def show_observations(self) -> None:
+            calls.append("observations")
+
+        def show_reports(self) -> None:
+            calls.append("reports")
+
         def show_status(self) -> None:
-            calls.append(Path("dashboard-shown"))
+            calls.append("dashboard-shown")
 
     app = Application(
         config_path=str(write_config(tmp_path)),
@@ -63,7 +69,7 @@ def test_application_runs_pipeline_and_publishes_completion(
     result = app.run(image_path)
 
     assert result is report
-    assert calls == [image_path, Path("dashboard-shown")]
+    assert calls == [image_path, "observations", "reports", "dashboard-shown"]
     assert completed == [report]
     assert states == [AppState.RUNNING, AppState.STOPPED]
     assert app.state_manager.get_state() is AppState.STOPPED
@@ -81,8 +87,14 @@ def test_application_renders_read_only_panels_after_analysis(tmp_path: Path) -> 
             return report
 
     class FakeDashboard:
+        def show_observations(self) -> None:
+            calls.append("dashboard-observations")
+
+        def show_reports(self) -> None:
+            calls.append("dashboard-reports")
+
         def show_status(self) -> None:
-            calls.append("dashboard")
+            calls.append("dashboard-status")
 
     class FakeTerminalPanel:
         def show_window_info(self, window_info: WindowInfo) -> None:
@@ -91,15 +103,9 @@ def test_application_renders_read_only_panels_after_analysis(tmp_path: Path) -> 
         def show_desktop_state(self, desktop_state: DesktopState | None) -> None:
             calls.append(desktop_state)
 
-        def show_recent_observations(self) -> None:
-            calls.append("observations")
-
     class FakeAnalysisPanel:
         def show_report(self, analysis_report: AnalysisReport) -> None:
             calls.append(analysis_report)
-
-        def show_recent_reports(self) -> None:
-            calls.append("reports")
 
     app = Application(
         config_path=str(write_config(tmp_path)),
@@ -112,7 +118,14 @@ def test_application_renders_read_only_panels_after_analysis(tmp_path: Path) -> 
     assert app.run(
         tmp_path / "capture.png", window_info=window, desktop_state=desktop
     ) is report
-    assert calls == [window, desktop, "observations", report, "reports", "dashboard"]
+    assert calls == [
+        window,
+        desktop,
+        "dashboard-observations",
+        report,
+        "dashboard-reports",
+        "dashboard-status",
+    ]
 
 
 def test_application_marks_error_and_stops_lifecycle_on_failure(
@@ -243,6 +256,19 @@ def test_application_initializes_default_collaborators(tmp_path: Path) -> None:
     assert app.interaction_guard is not None
     assert app.analysis_panel is not None
     assert app.terminal_panel is not None
+
+
+def test_application_composes_one_shared_repository_graph(tmp_path: Path) -> None:
+    app = Application(config_path=str(write_config(tmp_path)))
+
+    assert app.pipeline.observation_repository is app.observation_repository
+    assert app.pipeline.screenshot_repository is app.screenshot_repository
+    assert app.pipeline.analysis_repository is app.analysis_repository
+    assert app.dashboard._observation_repository is app.observation_repository
+    assert app.dashboard._analysis_repository is app.analysis_repository
+    assert app.terminal_panel._observation_repository is app.observation_repository
+    assert app.analysis_panel._analysis_repository is app.analysis_repository
+
 
 def test_application_reuses_state_manager_from_injected_lifecycle(
     tmp_path: Path,

@@ -220,14 +220,28 @@ def test_application_rejects_non_mapping_ocr_configuration(
         Application(config_path=str(config_path))
 
 
-def test_application_authorizes_only_safe_ui_actions(tmp_path: Path) -> None:
+def test_application_authorizes_only_safe_ui_actions_and_audits_decisions(
+    tmp_path: Path,
+) -> None:
     app = Application(config_path=str(write_config(tmp_path)))
+    granted: list[dict[str, object]] = []
+    denied: list[dict[str, object]] = []
+    app.event_bus.subscribe("interaction.authorization_granted", granted.append)
+    app.event_bus.subscribe("interaction.authorization_denied", denied.append)
 
-    app.authorize_interaction("switch_symbol")
+    assert app.authorize_interaction(" SWITCH_SYMBOL ") == "switch_symbol"
     with pytest.raises(PermissionError):
         app.authorize_interaction("place_order")
     with pytest.raises(PermissionError):
         app.authorize_interaction("unknown_action")
+
+    assert granted == [
+        {"action": "switch_symbol", "execution_performed": False}
+    ]
+    assert denied == [
+        {"action": "place_order", "execution_performed": False},
+        {"action": "unknown_action", "execution_performed": False},
+    ]
 
 
 def test_application_requires_lifecycle_and_state_manager_to_share_state(

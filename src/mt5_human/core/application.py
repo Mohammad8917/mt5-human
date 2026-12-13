@@ -9,11 +9,11 @@ import logging
 from pathlib import Path
 from typing import Any
 
+from mt5_human.contracts.evidence import VisualEvidence
+from mt5_human.contracts.observations import Observation
 from mt5_human.core.configuration import Configuration
 from mt5_human.core.event_bus import EventBus
 from mt5_human.core.lifecycle import Lifecycle
-from mt5_human.contracts.evidence import VisualEvidence
-from mt5_human.contracts.observations import Observation
 from mt5_human.core.observation_pipeline import ObservationPipeline
 from mt5_human.core.state_manager import AppState, StateManager
 from mt5_human.desktop.desktop_state import DesktopState

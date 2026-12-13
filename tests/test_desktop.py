@@ -90,6 +90,7 @@ def test_existing_per_monitor_v2_context_is_accepted(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """An existing exact PMv2 context is accepted when process setup is locked."""
+    from ctypes import wintypes
     from unittest.mock import Mock
 
     from mt5_human.desktop import window_manager as window_manager_module
@@ -112,8 +113,8 @@ def test_existing_per_monitor_v2_context_is_accepted(
 
     WindowManager._enable_per_monitor_dpi_awareness()
 
-    assert setter.argtypes == [ctypes.wintypes.HANDLE]
-    assert setter.restype is ctypes.wintypes.BOOL
+    assert setter.argtypes == [wintypes.HANDLE]
+    assert setter.restype is wintypes.BOOL
     assert getter.argtypes == []
     assert getter.restype is ctypes.wintypes.HANDLE
     assert contexts_equal.argtypes == [ctypes.wintypes.HANDLE, ctypes.wintypes.HANDLE]

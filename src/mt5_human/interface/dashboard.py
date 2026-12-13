@@ -19,7 +19,7 @@ class Dashboard:
         observation_repository: ObservationRepository | None = None,
         analysis_repository: AnalysisRepository | None = None,
     ) -> None:
-        """Initialize shared read-only repositories for summary and detail views."""
+        """Initialize read-only views over the application's shared repositories."""
         self._observation_repository = (
             observation_repository
             if observation_repository is not None
@@ -45,13 +45,13 @@ class Dashboard:
         print(f"Analysis reports: {len(reports)}")
 
     def show_observations(self, limit: int = 10) -> None:
-        """Delegate detailed observation output to the terminal panel."""
+        """Display recent observations from the shared observation repository."""
         TerminalPanel(self._observation_repository).show_recent_observations(
             limit, empty_message="No observations available."
         )
 
     def show_reports(self, limit: int = 10) -> None:
-        """Delegate detailed report output to the analysis panel."""
+        """Display recent reports from the shared analysis repository."""
         AnalysisPanel(self._analysis_repository).show_recent_reports(
             limit, empty_message="No analysis reports available."
         )

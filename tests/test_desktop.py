@@ -116,10 +116,14 @@ def test_existing_per_monitor_v2_context_is_accepted(
     assert setter.argtypes == [wintypes.HANDLE]
     assert setter.restype is wintypes.BOOL
     assert getter.argtypes == []
-    assert getter.restype is ctypes.wintypes.HANDLE
-    assert contexts_equal.argtypes == [ctypes.wintypes.HANDLE, ctypes.wintypes.HANDLE]
-    assert contexts_equal.restype is ctypes.wintypes.BOOL
-    contexts_equal.assert_called_once_with(current_context, ctypes.wintypes.HANDLE(-4))
+    assert getter.restype is wintypes.HANDLE
+    assert contexts_equal.argtypes == [wintypes.HANDLE, wintypes.HANDLE]
+    assert contexts_equal.restype is wintypes.BOOL
+    assert contexts_equal.call_count == 1
+    assert contexts_equal.call_args.args[0] is current_context
+    assert contexts_equal.call_args.args[1].value == wintypes.HANDLE(-4).value
+    assert setter.call_count == 1
+    assert setter.call_args.args[0].value == wintypes.HANDLE(-4).value
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="native DPI APIs require Windows")

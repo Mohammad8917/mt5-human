@@ -13,6 +13,9 @@ from types import MappingProxyType
 from typing import Any
 
 
+_MISSING = object()
+
+
 def _freeze_value(value: Any, active: set[int]) -> Any:
     """Copy JSON-compatible values into recursively immutable containers."""
     if isinstance(value, dict):
@@ -62,35 +65,49 @@ def _thaw_value(value: Any) -> Any:
     return value
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, init=False)
 class Observation:
-    """Represent one observation captured from a visual source."""
+    """Represent one observation with privately frozen, detached data snapshots."""
 
     source: str
-    timestamp: datetime = field(default_factory=datetime.now)
-    confidence: float = 0.0
-    data: Mapping[str, Any] = field(default_factory=dict)
+    timestamp: datetime
+    confidence: float
+    _data: Mapping[str, Any] = field(repr=False)
 
-    def __post_init__(self) -> None:
-        """Validate fields whose constraints are part of this contract."""
-        if not isinstance(self.source, str) or not self.source.strip():
+    def __init__(
+        self,
+        source: str,
+        timestamp: datetime | None = None,
+        confidence: float = 0.0,
+        data: Any = _MISSING,
+    ) -> None:
+        """Validate inputs and retain a detached, recursively immutable data copy."""
+        resolved_timestamp = datetime.now() if timestamp is None else timestamp
+        resolved_data = {} if data is _MISSING else data
+
+        if not isinstance(source, str) or not source.strip():
             raise ValueError("source must be a non-empty string")
-
-        if not isinstance(self.timestamp, datetime):
+        if not isinstance(resolved_timestamp, datetime):
             raise TypeError("timestamp must be a datetime instance")
-
         if (
-            isinstance(self.confidence, bool)
-            or not isinstance(self.confidence, (int, float))
-            or not isfinite(self.confidence)
-            or not 0.0 <= self.confidence <= 1.0
+            isinstance(confidence, bool)
+            or not isinstance(confidence, (int, float))
+            or not isfinite(confidence)
+            or not 0.0 <= confidence <= 1.0
         ):
             raise ValueError("confidence must be a finite number between 0.0 and 1.0")
-
-        if not isinstance(self.data, dict):
+        if not isinstance(resolved_data, dict):
             raise TypeError("data must be a dictionary")
 
-        object.__setattr__(self, "data", _freeze_value(self.data, set()))
+        object.__setattr__(self, "source", source)
+        object.__setattr__(self, "timestamp", resolved_timestamp)
+        object.__setattr__(self, "confidence", float(confidence))
+        object.__setattr__(self, "_data", _freeze_value(resolved_data, set()))
+
+    @property
+    def data(self) -> dict[str, Any]:
+        """Return a detached mutable snapshot; mutations never alter this observation."""
+        return _thaw_value(self._data)
 
     def to_dict(self) -> dict[str, Any]:
         """Return a detached JSON-compatible representation of this observation."""
@@ -98,5 +115,5 @@ class Observation:
             "source": self.source,
             "timestamp": self.timestamp.isoformat(),
             "confidence": self.confidence,
-            "data": _thaw_value(self.data),
+            "data": _thaw_value(self._data),
         }

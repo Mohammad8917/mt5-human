@@ -127,10 +127,16 @@ class TextRecognition:
 
             texts: list[str] = []
             accepted_confidences: list[float] = []
+            word_boxes: list[dict[str, object]] = []
             raw_count = 0
+            box_fields = ("left", "top", "width", "height")
+            has_geometry = all(
+                field in result and len(result[field]) == len(raw_texts)
+                for field in box_fields
+            )
 
-            for raw_text, raw_confidence in zip(
-                raw_texts, raw_confidences, strict=False
+            for index, (raw_text, raw_confidence) in enumerate(
+                zip(raw_texts, raw_confidences, strict=False)
             ):
                 text = str(raw_text).strip()
                 if not text:
@@ -143,18 +149,50 @@ class TextRecognition:
                     continue
 
                 if confidence >= confidence_threshold and confidence >= 0.0:
+                    normalized_confidence = min(confidence, 1.0)
                     texts.append(text)
-                    accepted_confidences.append(min(confidence, 1.0))
+                    accepted_confidences.append(normalized_confidence)
+
+                    if has_geometry:
+                        try:
+                            left, top, width, height = (
+                                int(result[field][index]) for field in box_fields
+                            )
+                        except (TypeError, ValueError, IndexError):
+                            continue
+                        if (
+                            left >= 0
+                            and top >= 0
+                            and width > 0
+                            and height > 0
+                            and left + width <= image.width
+                            and top + height <= image.height
+                        ):
+                            word_boxes.append(
+                                {
+                                    "text": text,
+                                    "confidence": normalized_confidence,
+                                    "bbox": [left, top, width, height],
+                                }
+                            )
 
             confidence = (
                 sum(accepted_confidences) / len(accepted_confidences)
                 if accepted_confidences
                 else 0.0
             )
+            observation_data: dict[str, object] = {
+                "texts": texts,
+                "raw_count": raw_count,
+            }
+            if has_geometry:
+                observation_data["image_size"] = [image.width, image.height]
+                observation_data["word_boxes"] = word_boxes
+
             return Observation(
                 source=source,
                 confidence=confidence,
-                data={"texts": texts, "raw_count": raw_count},
+                data=observation_data,
             )
         except (TesseractError, TesseractNotFoundError) as error:
             logger.exception("OCR engine failed for %s", path)

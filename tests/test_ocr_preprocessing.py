@@ -111,3 +111,52 @@ def test_text_recognition_rejects_out_of_range_binarization_threshold(
 def test_pipeline_rejects_invalid_binarization_threshold() -> None:
     with pytest.raises(ValueError, match="between 0 and 255"):
         ObservationPipeline(binarization_threshold=256)
+
+
+def test_ocr_retains_valid_word_boxes_and_image_dimensions(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    image_path = tmp_path / "word-boxes.png"
+    fixture = Image.new("RGB", (100, 50), "white")
+    ImageDraw.Draw(fixture).rectangle((5, 5, 15, 15), fill="black")
+    fixture.save(image_path)
+
+    def fake_image_to_data(
+        image: Image.Image,
+        *,
+        lang: str,
+        config: str,
+        output_type: object,
+    ) -> dict[str, list[str]]:
+        del lang, config, output_type
+        assert image.size == (100, 50)
+        return {
+            "text": ["XAUUSD", "INVALID"],
+            "conf": ["95", "99"],
+            "left": ["10", "90"],
+            "top": ["8", "45"],
+            "width": ["40", "20"],
+            "height": ["12", "10"],
+        }
+
+    monkeypatch.setattr(
+        "mt5_human.vision.text_recognition.pytesseract.image_to_data",
+        fake_image_to_data,
+    )
+
+    result = TextRecognition().extract_text(
+        image_path,
+        confidence_threshold=0.5,
+        lang="eng",
+    )
+
+    assert result.data["texts"] == ["XAUUSD", "INVALID"]
+    assert result.data["image_size"] == [100, 50]
+    assert result.data["word_boxes"] == [
+        {
+            "text": "XAUUSD",
+            "confidence": 0.95,
+            "bbox": [10, 8, 40, 12],
+        }
+    ]

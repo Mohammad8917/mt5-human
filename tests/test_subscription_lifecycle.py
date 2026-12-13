@@ -48,7 +48,7 @@ def test_application_close_releases_its_state_subscription(tmp_path: Path) -> No
         state_manager=state_manager,
     )
     received: list[AppState] = []
-    app.event_bus.subscribe("application.state_changed", received.append)
+    app.subscribe("application.state_changed", received.append)
 
     state_manager.set_state(AppState.RUNNING)
     app.close()

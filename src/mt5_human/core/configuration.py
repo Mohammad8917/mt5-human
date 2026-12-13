@@ -29,8 +29,7 @@ class Configuration:
             loaded_config = yaml.safe_load(config_file)
 
         if loaded_config is None:
-            logger.info("Configuration file is empty: %s", self.config_path)
-            return {}
+            raise ValueError("Configuration file is empty or contains YAML null")
 
         if not isinstance(loaded_config, dict):
             raise TypeError("Configuration root must be a YAML mapping")

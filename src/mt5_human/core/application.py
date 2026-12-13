@@ -73,6 +73,22 @@ class Application:
         if lifecycle is not None and lifecycle.state_manager is not self.state_manager:
             raise ValueError("lifecycle and state_manager must share one state source")
 
+        # A supplied pipeline and explicit repositories must describe one graph.
+        if isinstance(pipeline, ObservationPipeline):
+            for name, supplied, owned in (
+                (
+                    "observation",
+                    observation_repository,
+                    pipeline.observation_repository,
+                ),
+                ("screenshot", screenshot_repository, pipeline.screenshot_repository),
+                ("analysis", analysis_repository, pipeline.analysis_repository),
+            ):
+                if supplied is not None and supplied is not owned:
+                    raise ValueError(
+                        f"{name} repository must be shared with the injected pipeline"
+                    )
+
         # Reuse repositories already owned by an injected pipeline when possible.
         # Explicit arguments take precedence and are passed to every read-side view.
         self.observation_repository = (

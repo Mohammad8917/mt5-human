@@ -22,6 +22,21 @@ from mt5_human.desktop.window_focus import WindowFocus
 from mt5_human.desktop.window_manager import WindowInfo, WindowManager
 
 
+_NATIVE_ENABLE_PER_MONITOR_DPI_AWARENESS = (
+    WindowManager._enable_per_monitor_dpi_awareness
+)
+
+
+@pytest.fixture(autouse=True)
+def isolate_native_dpi_awareness(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep window-discovery tests independent of the runner's process DPI state."""
+    monkeypatch.setattr(
+        WindowManager,
+        "_enable_per_monitor_dpi_awareness",
+        staticmethod(lambda: None),
+    )
+
+
 def test_window_info_retains_window_geometry() -> None:
     """WindowInfo stores the supplied title and coordinates."""
     info = WindowInfo(
@@ -111,7 +126,7 @@ def test_existing_per_monitor_v2_context_is_accepted(
         raising=False,
     )
 
-    WindowManager._enable_per_monitor_dpi_awareness()
+    _NATIVE_ENABLE_PER_MONITOR_DPI_AWARENESS()
 
     assert setter.argtypes == [wintypes.HANDLE]
     assert setter.restype is wintypes.BOOL
@@ -150,7 +165,7 @@ def test_dpi_awareness_rejects_per_monitor_v1_context(
     )
 
     with pytest.raises(RuntimeError, match="Per-monitor-v2 DPI awareness is required"):
-        WindowManager._enable_per_monitor_dpi_awareness()
+        _NATIVE_ENABLE_PER_MONITOR_DPI_AWARENESS()
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="native DPI APIs require Windows")
@@ -174,7 +189,7 @@ def test_dpi_awareness_fails_closed_when_exact_context_cannot_be_verified(
     )
 
     with pytest.raises(RuntimeError, match="Per-monitor-v2 DPI context cannot be verified"):
-        WindowManager._enable_per_monitor_dpi_awareness()
+        _NATIVE_ENABLE_PER_MONITOR_DPI_AWARENESS()
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="native DPI APIs require Windows")
@@ -1354,7 +1369,7 @@ def test_non_windows_dpi_awareness_is_a_noop(monkeypatch: pytest.MonkeyPatch) ->
         SimpleNamespace(platform="linux"),
     )
 
-    WindowManager._enable_per_monitor_dpi_awareness()
+    _NATIVE_ENABLE_PER_MONITOR_DPI_AWARENESS()
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="native DPI APIs require Windows")
@@ -1373,7 +1388,7 @@ def test_dpi_awareness_rejects_when_host_query_apis_are_unavailable(
     )
 
     with pytest.raises(RuntimeError, match="Per-monitor-v2 DPI context cannot be verified"):
-        WindowManager._enable_per_monitor_dpi_awareness()
+        _NATIVE_ENABLE_PER_MONITOR_DPI_AWARENESS()
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="native DPI APIs require Windows")
@@ -1395,8 +1410,8 @@ def test_dpi_awareness_wraps_native_os_errors(
         raising=False,
     )
 
-    with pytest.raises(RuntimeError, match="Unable to establish per-monitor DPI awareness"):
-        WindowManager._enable_per_monitor_dpi_awareness()
+    with pytest.raises(RuntimeError, match="Unable to establish per-monitor-v2 DPI awareness"):
+        _NATIVE_ENABLE_PER_MONITOR_DPI_AWARENESS()
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="native DPI APIs require Windows")

@@ -137,7 +137,9 @@ def main() -> None:
         print(f"MT5_ANALYSIS={report.conclusion}")
 
     finally:
-        application.close()
+        close = getattr(application, "close", None)
+        if callable(close):
+            close()
 
 
 if __name__ == "__main__":

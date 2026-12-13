@@ -86,16 +86,22 @@ def test_find_mt5_window_returns_window_info(monkeypatch: pytest.MonkeyPatch) ->
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="native DPI APIs require Windows")
-def test_existing_per_monitor_dpi_context_is_accepted(
+def test_existing_per_monitor_v2_context_is_accepted(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """An existing per-monitor-v2 host context is accepted when process setup is locked."""
+    """An existing exact PMv2 context is accepted when process setup is locked."""
+    from unittest.mock import Mock
+
     from mt5_human.desktop import window_manager as window_manager_module
 
+    current_context = object()
+    setter = Mock(return_value=0)
+    getter = Mock(return_value=current_context)
+    contexts_equal = Mock(return_value=1)
     fake_user32 = SimpleNamespace(
-        SetProcessDpiAwarenessContext=lambda context: 0,
-        GetThreadDpiAwarenessContext=lambda: object(),
-        GetAwarenessFromDpiAwarenessContext=lambda context: 2,
+        SetProcessDpiAwarenessContext=setter,
+        GetThreadDpiAwarenessContext=getter,
+        AreDpiAwarenessContextsEqual=contexts_equal,
     )
     monkeypatch.setattr(
         window_manager_module.ctypes,
@@ -106,18 +112,28 @@ def test_existing_per_monitor_dpi_context_is_accepted(
 
     WindowManager._enable_per_monitor_dpi_awareness()
 
+    assert setter.argtypes == [ctypes.wintypes.HANDLE]
+    assert setter.restype is ctypes.wintypes.BOOL
+    assert getter.argtypes == []
+    assert getter.restype is ctypes.wintypes.HANDLE
+    assert contexts_equal.argtypes == [ctypes.wintypes.HANDLE, ctypes.wintypes.HANDLE]
+    assert contexts_equal.restype is ctypes.wintypes.BOOL
+    contexts_equal.assert_called_once_with(current_context, ctypes.wintypes.HANDLE(-4))
+
 
 @pytest.mark.skipif(sys.platform != "win32", reason="native DPI APIs require Windows")
-def test_dpi_awareness_fails_closed_when_host_context_is_not_per_monitor(
+def test_dpi_awareness_rejects_per_monitor_v1_context(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A system-aware or unaware process is rejected rather than using virtualized pixels."""
+    """Per-Monitor-V1 is not accepted where exact PMv2 coordinates are required."""
+    from unittest.mock import Mock
+
     from mt5_human.desktop import window_manager as window_manager_module
 
     fake_user32 = SimpleNamespace(
-        SetProcessDpiAwarenessContext=lambda context: 0,
-        GetThreadDpiAwarenessContext=lambda: object(),
-        GetAwarenessFromDpiAwarenessContext=lambda context: 1,
+        SetProcessDpiAwarenessContext=Mock(return_value=0),
+        GetThreadDpiAwarenessContext=Mock(return_value=object()),
+        AreDpiAwarenessContextsEqual=Mock(return_value=0),
     )
     monkeypatch.setattr(
         window_manager_module.ctypes,
@@ -126,7 +142,31 @@ def test_dpi_awareness_fails_closed_when_host_context_is_not_per_monitor(
         raising=False,
     )
 
-    with pytest.raises(RuntimeError, match="Per-monitor DPI awareness is required"):
+    with pytest.raises(RuntimeError, match="Per-monitor-v2 DPI awareness is required"):
+        WindowManager._enable_per_monitor_dpi_awareness()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="native DPI APIs require Windows")
+def test_dpi_awareness_fails_closed_when_exact_context_cannot_be_verified(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Missing native context comparison APIs cannot silently downgrade the contract."""
+    from unittest.mock import Mock
+
+    from mt5_human.desktop import window_manager as window_manager_module
+
+    fake_user32 = SimpleNamespace(
+        SetProcessDpiAwarenessContext=Mock(return_value=0),
+        GetThreadDpiAwarenessContext=Mock(return_value=object()),
+    )
+    monkeypatch.setattr(
+        window_manager_module.ctypes,
+        "windll",
+        SimpleNamespace(user32=fake_user32),
+        raising=False,
+    )
+
+    with pytest.raises(RuntimeError, match="Per-monitor-v2 DPI context cannot be verified"):
         WindowManager._enable_per_monitor_dpi_awareness()
 
 
@@ -139,12 +179,10 @@ def test_find_mt5_window_uses_native_physical_geometry_and_dpi(
 
     from mt5_human.desktop import window_manager as window_manager_module
 
-    class FakeUser32:
-        def SetProcessDpiAwarenessContext(self, context: object) -> int:
-            return 1
-
-        def GetDpiForWindow(self, handle: object) -> int:
-            return 144
+    fake_user32 = SimpleNamespace(
+        SetProcessDpiAwarenessContext=lambda context: 1,
+        GetDpiForWindow=lambda handle: 144,
+    )
 
     def get_frame_bounds(
         handle: object,
@@ -166,7 +204,7 @@ def test_find_mt5_window_uses_native_physical_geometry_and_dpi(
         window_manager_module.ctypes,
         "windll",
         SimpleNamespace(
-            user32=FakeUser32(),
+            user32=fake_user32,
             dwmapi=SimpleNamespace(DwmGetWindowAttribute=dwm_get_attribute),
         ),
         raising=False,
@@ -1307,6 +1345,7 @@ def test_non_windows_dpi_awareness_is_a_noop(monkeypatch: pytest.MonkeyPatch) ->
 def test_dpi_awareness_rejects_when_host_query_apis_are_unavailable(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """A failed setter with no verification API is a hard failure."""
     from mt5_human.desktop import window_manager as window_manager_module
 
     fake_user32 = SimpleNamespace(SetProcessDpiAwarenessContext=lambda context: 0)
@@ -1317,7 +1356,7 @@ def test_dpi_awareness_rejects_when_host_query_apis_are_unavailable(
         raising=False,
     )
 
-    with pytest.raises(RuntimeError, match="Per-monitor DPI awareness is required"):
+    with pytest.raises(RuntimeError, match="Per-monitor-v2 DPI context cannot be verified"):
         WindowManager._enable_per_monitor_dpi_awareness()
 
 
@@ -1386,16 +1425,14 @@ def test_native_window_geometry_fails_when_dwm_query_fails(
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="native DPI APIs require Windows")
-def test_native_window_geometry_defaults_to_96_dpi_when_api_is_unavailable(
+def test_native_window_geometry_fails_when_get_dpi_for_window_is_unavailable(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Unknown DPI metadata is rejected rather than silently defaulted to 96 DPI."""
     from ctypes import wintypes
+    from unittest.mock import Mock
 
     from mt5_human.desktop import window_manager as window_manager_module
-
-    class FakeUser32:
-        def SetProcessDpiAwarenessContext(self, context: object) -> int:
-            return 1
 
     def get_frame_bounds(
         handle: object,
@@ -1410,40 +1447,63 @@ def test_native_window_geometry_defaults_to_96_dpi_when_api_is_unavailable(
         rect.bottom = 620
         return 0
 
-    from unittest.mock import Mock
-
     monkeypatch.setattr(
         window_manager_module.ctypes,
         "windll",
         SimpleNamespace(
-            user32=FakeUser32(),
+            user32=SimpleNamespace(SetProcessDpiAwarenessContext=lambda context: 1),
             dwmapi=SimpleNamespace(
                 DwmGetWindowAttribute=Mock(side_effect=get_frame_bounds)
             ),
         ),
         raising=False,
     )
-    window = SimpleNamespace(title="MetaTrader 5", _hWnd=321)
-    monkeypatch.setattr(WindowManager, "_window_process_id", staticmethod(lambda hwnd: 456))
+
+    with pytest.raises(OSError, match="GetDpiForWindow is unavailable"):
+        WindowManager._physical_geometry(SimpleNamespace(_hWnd=321))
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="native DPI APIs require Windows")
+@pytest.mark.parametrize("dpi", [0])
+def test_native_window_geometry_rejects_zero_dpi(
+    monkeypatch: pytest.MonkeyPatch,
+    dpi: int,
+) -> None:
+    """A zero DPI return is invalid and must not be converted to a default scale."""
+    from ctypes import wintypes
+    from unittest.mock import Mock
+
+    from mt5_human.desktop import window_manager as window_manager_module
+
+    def get_frame_bounds(
+        handle: object,
+        attribute: int,
+        pointer: object,
+        size: int,
+    ) -> int:
+        rect = ctypes.cast(pointer, ctypes.POINTER(wintypes.RECT)).contents
+        rect.left = 10
+        rect.top = 20
+        rect.right = 810
+        rect.bottom = 620
+        return 0
+
     monkeypatch.setattr(
-        WindowManager,
-        "_process_executable_path",
-        staticmethod(
-            lambda process_id: Path(
-                r"C:\\Program Files\\MetaTrader 5\\terminal64.exe"
-            )
+        window_manager_module.ctypes,
+        "windll",
+        SimpleNamespace(
+            user32=SimpleNamespace(
+                GetDpiForWindow=lambda handle: dpi,
+            ),
+            dwmapi=SimpleNamespace(
+                DwmGetWindowAttribute=Mock(side_effect=get_frame_bounds)
+            ),
         ),
-    )
-    monkeypatch.setitem(
-        sys.modules,
-        "pygetwindow",
-        SimpleNamespace(getWindowsWithTitle=lambda title: [window]),
+        raising=False,
     )
 
-    result = WindowManager().find_mt5_window()
-
-    assert result is not None
-    assert result.dpi_scale == 1.0
+    with pytest.raises(OSError, match="invalid DPI value"):
+        WindowManager._physical_geometry(SimpleNamespace(_hWnd=321))
 
 
 def test_activate_rejects_ambiguous_verified_windows(

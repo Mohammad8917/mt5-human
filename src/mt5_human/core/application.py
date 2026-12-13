@@ -171,8 +171,31 @@ class Application:
         path = Path(image_path)
 
         try:
+            effective_window = window_info
+            if desktop_state is not None:
+                if window_info is not None and not desktop_state.contains_window(
+                    window_info
+                ):
+                    raise ValueError("MT5 window is outside the supplied desktop snapshot")
+                if (
+                    window_info is not None
+                    and desktop_state.window_info is not None
+                    and window_info != desktop_state.window_info
+                ):
+                    raise ValueError(
+                        "window_info does not match the supplied desktop snapshot"
+                    )
+                if effective_window is None:
+                    effective_window = desktop_state.window_info
+
             self.event_bus.publish("application.started", {"image_path": str(path)})
-            report = self.pipeline.process(path)
+            if effective_window is None:
+                report = self.pipeline.process(path)
+            else:
+                report = self.pipeline.process(
+                    path,
+                    window_info=effective_window,
+                )
             self.lifecycle.stop()
             self.event_bus.publish("analysis.completed", report)
             if window_info is not None:

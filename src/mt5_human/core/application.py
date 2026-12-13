@@ -62,6 +62,7 @@ class Application:
 
         language = ocr_settings.get("languages", "fas+eng")
         threshold = ocr_settings.get("confidence_threshold", 0.5)
+        binarization_threshold = ocr_settings.get("binarization_threshold")
 
         if state_manager is not None:
             self.state_manager = state_manager
@@ -113,6 +114,7 @@ class Application:
             analysis_repository=self.analysis_repository,
             ocr_language=language,
             confidence_threshold=threshold,
+            binarization_threshold=binarization_threshold,
         )
         self.dashboard = (
             dashboard

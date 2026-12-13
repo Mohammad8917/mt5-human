@@ -31,6 +31,7 @@ class ObservationPipeline:
         analysis_repository: AnalysisRepository | None = None,
         ocr_language: str = "fas+eng",
         confidence_threshold: float = 0.5,
+        binarization_threshold: int | None = None,
     ) -> None:
         """Accept replaceable collaborators and validated OCR settings."""
         if not isinstance(ocr_language, str) or not ocr_language.strip():
@@ -42,13 +43,35 @@ class ObservationPipeline:
         ):
             raise ValueError("confidence_threshold must be between 0.0 and 1.0")
 
-        self._text_recognition = text_recognition or TextRecognition()
-        self._chart_reader = chart_reader or ChartReader()
-        self._observation_repository = (
-            observation_repository or ObservationRepository()
+        if binarization_threshold is not None:
+            if isinstance(binarization_threshold, bool) or not isinstance(
+                binarization_threshold, int
+            ):
+                raise TypeError("binarization_threshold must be an integer or None")
+            if not 0 <= binarization_threshold <= 255:
+                raise ValueError("binarization_threshold must be between 0 and 255")
+
+        self._text_recognition = (
+            text_recognition
+            if text_recognition is not None
+            else TextRecognition(binarization_threshold=binarization_threshold)
         )
-        self._screenshot_repository = screenshot_repository or ScreenshotRepository()
-        self._analysis_repository = analysis_repository or AnalysisRepository()
+        self._chart_reader = chart_reader if chart_reader is not None else ChartReader()
+        self._observation_repository = (
+            observation_repository
+            if observation_repository is not None
+            else ObservationRepository()
+        )
+        self._screenshot_repository = (
+            screenshot_repository
+            if screenshot_repository is not None
+            else ScreenshotRepository()
+        )
+        self._analysis_repository = (
+            analysis_repository
+            if analysis_repository is not None
+            else AnalysisRepository()
+        )
         self._ocr_language = ocr_language
         self._confidence_threshold = float(confidence_threshold)
 

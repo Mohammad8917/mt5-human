@@ -897,23 +897,31 @@ def test_is_active_returns_false_when_inactive(
     )
 
 
-def test_activate_calls_window_activate(monkeypatch: pytest.MonkeyPatch) -> None:
-    """activate calls only the matching pygetwindow window's activate method."""
+def test_activate_restores_and_maximizes_verified_window(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Activation verifies native state transitions before foreground activation."""
     calls: list[str] = []
+    states = iter([(False, False), (False, True), (False, True)])
     target = SimpleNamespace(
         title="MetaTrader 5",
         _hWnd=321,
-        left=10,
-        top=20,
-        width=1280,
-        height=720,
-        maximize=lambda: calls.append("maximize"),
         activate=lambda: calls.append("activate"),
     )
     monkeypatch.setattr(
         WindowManager,
         "_window_process_id",
         staticmethod(lambda handle: 456),
+    )
+    monkeypatch.setattr(
+        WindowFocus,
+        "_window_state",
+        staticmethod(lambda handle: next(states)),
+    )
+    monkeypatch.setattr(
+        WindowFocus,
+        "_show_window",
+        staticmethod(lambda handle, command: calls.append(f"show:{command}")),
     )
     monkeypatch.setitem(
         sys.modules,
@@ -934,7 +942,162 @@ def test_activate_calls_window_activate(monkeypatch: pytest.MonkeyPatch) -> None
     )
 
     assert result is True
-    assert calls == ["maximize", "activate"]
+    assert calls == ["show:3", "activate"]
+
+
+def test_activate_restores_minimized_window_before_maximizing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A minimized MT5 window is restored and verified before maximizing."""
+    calls: list[str] = []
+    states = iter(
+        [
+            (True, False),
+            (False, False),
+            (False, True),
+            (False, True),
+        ]
+    )
+    target = SimpleNamespace(
+        title="MetaTrader 5",
+        _hWnd=321,
+        activate=lambda: calls.append("activate"),
+    )
+    monkeypatch.setattr(
+        WindowManager,
+        "_window_process_id",
+        staticmethod(lambda handle: 456),
+    )
+    monkeypatch.setattr(
+        WindowFocus,
+        "_window_state",
+        staticmethod(lambda handle: next(states)),
+    )
+    monkeypatch.setattr(
+        WindowFocus,
+        "_show_window",
+        staticmethod(lambda handle, command: calls.append(f"show:{command}")),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "pygetwindow",
+        SimpleNamespace(getWindowsWithTitle=lambda title: [target]),
+    )
+
+    result = WindowFocus().activate(
+        WindowInfo(
+            "MetaTrader 5",
+            10,
+            20,
+            1280,
+            720,
+            window_handle=321,
+            process_id=456,
+        )
+    )
+
+    assert result is True
+    assert calls == ["show:9", "show:3", "activate"]
+
+
+def test_activate_fails_closed_when_restore_does_not_complete(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A still-minimized window is never foreground-activated."""
+    calls: list[str] = []
+    target = SimpleNamespace(
+        title="MetaTrader 5",
+        _hWnd=321,
+        activate=lambda: calls.append("activate"),
+    )
+    monkeypatch.setattr(
+        WindowManager,
+        "_window_process_id",
+        staticmethod(lambda handle: 456),
+    )
+    monkeypatch.setattr(
+        WindowFocus,
+        "_window_state",
+        staticmethod(lambda handle: (True, False)),
+    )
+    monkeypatch.setattr(
+        WindowFocus,
+        "_show_window",
+        staticmethod(lambda handle, command: calls.append(f"show:{command}")),
+    )
+    monkeypatch.setattr(
+        WindowFocus,
+        "_wait_for_state",
+        staticmethod(lambda handle, **expected: False),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "pygetwindow",
+        SimpleNamespace(getWindowsWithTitle=lambda title: [target]),
+    )
+
+    assert not WindowFocus().activate(
+        WindowInfo(
+            "MetaTrader 5",
+            10,
+            20,
+            1280,
+            720,
+            window_handle=321,
+            process_id=456,
+        )
+    )
+    assert calls == ["show:9"]
+
+
+def test_activate_fails_closed_when_maximize_does_not_complete(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A window that refuses to maximize is never reported as activated."""
+    calls: list[str] = []
+    target = SimpleNamespace(
+        title="MetaTrader 5",
+        _hWnd=321,
+        activate=lambda: calls.append("activate"),
+    )
+    monkeypatch.setattr(
+        WindowManager,
+        "_window_process_id",
+        staticmethod(lambda handle: 456),
+    )
+    monkeypatch.setattr(
+        WindowFocus,
+        "_window_state",
+        staticmethod(lambda handle: (False, False)),
+    )
+    monkeypatch.setattr(
+        WindowFocus,
+        "_show_window",
+        staticmethod(lambda handle, command: calls.append(f"show:{command}")),
+    )
+    monkeypatch.setattr(
+        WindowFocus,
+        "_wait_for_state",
+        staticmethod(lambda handle, **expected: False),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "pygetwindow",
+        SimpleNamespace(getWindowsWithTitle=lambda title: [target]),
+    )
+
+    assert not WindowFocus().activate(
+        WindowInfo(
+            "MetaTrader 5",
+            10,
+            20,
+            1280,
+            720,
+            window_handle=321,
+            process_id=456,
+        )
+    )
+    assert calls == ["show:3"]
 
 
 def test_activate_returns_false_on_error(
@@ -949,12 +1112,12 @@ def test_activate_returns_false_on_error(
     target = SimpleNamespace(
         title="MetaTrader 5",
         _hWnd=321,
-        left=10,
-        top=20,
-        width=1280,
-        height=720,
-        maximize=lambda: None,
         activate=fail_activation,
+    )
+    monkeypatch.setattr(
+        WindowFocus,
+        "_window_state",
+        staticmethod(lambda handle: (False, True)),
     )
     monkeypatch.setattr(
         WindowManager,

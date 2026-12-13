@@ -140,7 +140,10 @@ class Application:
         self.terminal_panel = (
             terminal_panel
             if terminal_panel is not None
-            else TerminalPanel(self.observation_repository)
+            else TerminalPanel(
+                self.observation_repository,
+                self.screenshot_repository,
+            )
         )
         self._state_subscription_active = True
         self.state_manager.subscribe(self._publish_state_change)

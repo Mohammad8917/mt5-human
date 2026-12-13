@@ -16,6 +16,7 @@ from mt5_human.intelligence.reasoning.analysis_report import AnalysisReport
 from mt5_human.interface import AnalysisPanel, Dashboard, TerminalPanel
 from mt5_human.storage.analysis_repository import AnalysisRepository
 from mt5_human.storage.observation_repository import ObservationRepository
+from mt5_human.storage.screenshot_repository import ScreenshotRepository
 
 
 class FakeObservationRepository:
@@ -27,6 +28,14 @@ class FakeObservationRepository:
     def get_all(self) -> list[Observation]:
         return self.observations
 
+    def get_all_with_ids(self) -> list[tuple[int, Observation]]:
+        return list(enumerate(self.observations, start=1))
+
+    def get_by_id(self, observation_id: int) -> Observation | None:
+        if 1 <= observation_id <= len(self.observations):
+            return self.observations[observation_id - 1]
+        return None
+
 
 class FakeAnalysisRepository:
     """Provide reports without performing database I/O."""
@@ -36,6 +45,29 @@ class FakeAnalysisRepository:
 
     def get_all(self) -> list[AnalysisReport]:
         return self.reports
+
+    def get_all_with_ids(self) -> list[tuple[int, AnalysisReport]]:
+        return list(enumerate(self.reports, start=1))
+
+    def get_by_id(self, report_id: int) -> AnalysisReport | None:
+        if 1 <= report_id <= len(self.reports):
+            return self.reports[report_id - 1]
+        return None
+
+
+class FakeScreenshotRepository:
+    """Provide screenshot evidence records without database I/O."""
+
+    def __init__(self, evidence: list[VisualEvidence] | None = None) -> None:
+        self.evidence = evidence or []
+
+    def get_all_with_ids(self) -> list[tuple[int, VisualEvidence]]:
+        return list(enumerate(self.evidence, start=1))
+
+    def get_by_id(self, evidence_id: int) -> VisualEvidence | None:
+        if 1 <= evidence_id <= len(self.evidence):
+            return self.evidence[evidence_id - 1]
+        return None
 
 
 def test_show_status_empty(capsys) -> None:
@@ -69,6 +101,7 @@ def test_show_observations(capsys) -> None:
     assert "source=ocr" in output
     assert "confidence=0.95" in output
     assert "EURUSD" in output
+    assert "id=1" in output
 
 
 def test_show_reports(capsys) -> None:
@@ -88,6 +121,7 @@ def test_show_reports(capsys) -> None:
     assert "Recent analysis reports (1):" in output
     assert "ساختار بازار صعودی است" in output
     assert "observations=1" in output
+    assert "id=1" in output
 
 
 def test_dashboard_init() -> None:
@@ -390,3 +424,59 @@ def test_show_recent_observations_rejects_negative_limit() -> None:
 
     with pytest.raises(ValueError, match="greater than or equal to zero"):
         panel.show_recent_observations(limit=-1)
+
+
+def test_dashboard_retrieves_each_persisted_record_type_by_id(capsys, tmp_path: Path) -> None:
+    observation = Observation(source="ocr", data={"symbol": "XAUUSD"})
+    report = AnalysisReport(observations=(observation,), conclusion="Human review.")
+    evidence = VisualEvidence(
+        image_path=tmp_path / "capture.png",
+        integrity_hash="sha256:example",
+    )
+    dashboard = Dashboard(
+        observation_repository=FakeObservationRepository([observation]),
+        analysis_repository=FakeAnalysisRepository([report]),
+        screenshot_repository=FakeScreenshotRepository([evidence]),
+    )
+
+    assert dashboard.show_observation_by_id(1) == observation
+    assert dashboard.show_report_by_id(1) == report
+    assert dashboard.show_evidence_by_id(1) == evidence
+    output = capsys.readouterr().out
+    assert "Observation: id=1" in output
+    assert "Analysis report: id=1" in output
+    assert "Screenshot evidence: id=1" in output
+
+
+def test_dashboard_reports_missing_record_ids(capsys) -> None:
+    dashboard = Dashboard(
+        observation_repository=FakeObservationRepository(),
+        analysis_repository=FakeAnalysisRepository(),
+        screenshot_repository=FakeScreenshotRepository(),
+    )
+
+    assert dashboard.show_observation_by_id(42) is None
+    assert dashboard.show_report_by_id(42) is None
+    assert dashboard.show_evidence_by_id(42) is None
+    output = capsys.readouterr().out
+    assert "Observation not found." in output
+    assert "No analysis report available." in output
+    assert "Screenshot evidence not found." in output
+
+
+def test_show_recent_screenshot_evidence_displays_ids(capsys, tmp_path: Path) -> None:
+    evidence = VisualEvidence(
+        image_path=tmp_path / "capture.png",
+        integrity_hash="sha256:example",
+    )
+    panel = TerminalPanel(
+        observation_repository=FakeObservationRepository(),
+        screenshot_repository=FakeScreenshotRepository([evidence]),
+    )
+
+    panel.show_recent_evidence()
+
+    output = capsys.readouterr().out
+    assert "Recent screenshot evidence (1):" in output
+    assert "id=1" in output
+    assert str(evidence.image_path) in output

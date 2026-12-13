@@ -76,6 +76,9 @@ class Observation:
         if not isinstance(self.source, str) or not self.source.strip():
             raise ValueError("source must be a non-empty string")
 
+        if not isinstance(self.timestamp, datetime):
+            raise TypeError("timestamp must be a datetime instance")
+
         if (
             isinstance(self.confidence, bool)
             or not isinstance(self.confidence, (int, float))

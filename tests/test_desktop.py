@@ -123,16 +123,18 @@ def test_existing_per_monitor_v2_context_is_accepted(
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="native DPI APIs require Windows")
+@pytest.mark.parametrize("setter_result", [0, 1])
 def test_dpi_awareness_rejects_per_monitor_v1_context(
     monkeypatch: pytest.MonkeyPatch,
+    setter_result: int,
 ) -> None:
-    """Per-Monitor-V1 is not accepted where exact PMv2 coordinates are required."""
+    """PMv1 is rejected even if the process setter reports success."""
     from unittest.mock import Mock
 
     from mt5_human.desktop import window_manager as window_manager_module
 
     fake_user32 = SimpleNamespace(
-        SetProcessDpiAwarenessContext=Mock(return_value=0),
+        SetProcessDpiAwarenessContext=Mock(return_value=setter_result),
         GetThreadDpiAwarenessContext=Mock(return_value=object()),
         AreDpiAwarenessContextsEqual=Mock(return_value=0),
     )

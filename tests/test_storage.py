@@ -118,7 +118,7 @@ def test_data_json_serialization(tmp_path, monkeypatch) -> None:
     restored = repository.get_by_id(observation_id)
 
     assert restored is not None
-    assert restored.data == data
+    assert restored.to_dict()["data"] == data
 
 
 def test_save_screenshot_evidence(tmp_path, monkeypatch) -> None:

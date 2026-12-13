@@ -180,9 +180,12 @@ def test_find_mt5_window_uses_native_physical_geometry_and_dpi(
 
     from mt5_human.desktop import window_manager as window_manager_module
 
+    from unittest.mock import Mock
+
+    get_dpi = Mock(return_value=144)
     fake_user32 = SimpleNamespace(
         SetProcessDpiAwarenessContext=lambda context: 1,
-        GetDpiForWindow=lambda handle: 144,
+        GetDpiForWindow=get_dpi,
     )
 
     def get_frame_bounds(
@@ -239,6 +242,9 @@ def test_find_mt5_window_uses_native_physical_geometry_and_dpi(
         window_handle=321,
         process_id=456,
     )
+    assert get_dpi.argtypes == [wintypes.HWND]
+    assert get_dpi.restype is wintypes.UINT
+    get_dpi.assert_called_once_with(wintypes.HWND(321))
 
 
 

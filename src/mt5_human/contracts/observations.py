@@ -43,7 +43,6 @@ def _freeze_value(value: Any, active: set[int]) -> Any:
             return tuple(_freeze_value(item, active) for item in value)
         finally:
             active.remove(identity)
-        return tuple(_freeze_value(item, active) for item in value)
 
     if value is None or isinstance(value, (str, bool, int)):
         return value

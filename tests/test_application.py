@@ -66,8 +66,8 @@ def test_application_runs_pipeline_and_publishes_completion(
     )
     completed: list[AnalysisReport] = []
     states: list[AppState] = []
-    app.event_bus.subscribe("analysis.completed", completed.append)
-    app.event_bus.subscribe("application.state_changed", states.append)
+    app.subscribe("analysis.completed", completed.append)
+    app.subscribe("application.state_changed", states.append)
 
     image_path = tmp_path / "capture.png"
     result = app.run(image_path)
@@ -151,7 +151,7 @@ def test_application_marks_error_and_stops_lifecycle_on_failure(
         pipeline=FailingPipeline(),  # type: ignore[arg-type]
     )
     failures: list[dict[str, str]] = []
-    app.event_bus.subscribe("application.failed", failures.append)
+    app.subscribe("application.failed", failures.append)
 
     with pytest.raises(RuntimeError, match="OCR pipeline failed"):
         app.run(tmp_path / "capture.png")
@@ -226,8 +226,8 @@ def test_application_authorizes_only_safe_ui_actions_and_audits_decisions(
     app = Application(config_path=str(write_config(tmp_path)))
     granted: list[dict[str, object]] = []
     denied: list[dict[str, object]] = []
-    app.event_bus.subscribe("interaction.authorization_granted", granted.append)
-    app.event_bus.subscribe("interaction.authorization_denied", denied.append)
+    app.subscribe("interaction.authorization_granted", granted.append)
+    app.subscribe("interaction.authorization_denied", denied.append)
 
     assert app.authorize_interaction(" SWITCH_SYMBOL ") == "switch_symbol"
     with pytest.raises(PermissionError):

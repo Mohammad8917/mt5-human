@@ -60,7 +60,7 @@ def test_find_mt5_window_returns_window_info(monkeypatch: pytest.MonkeyPatch) ->
         "_process_executable_path",
         staticmethod(
             lambda process_id: Path(
-                r"C:\\Program Files\\MetaTrader 5\\terminal64.exe"
+                r"C:\Program Files\MetaTrader 5\terminal64.exe"
             )
         ),
     )
@@ -224,7 +224,7 @@ def test_find_mt5_window_uses_native_physical_geometry_and_dpi(
         "_process_executable_path",
         staticmethod(
             lambda process_id: Path(
-                r"C:\\Program Files\\MetaTrader 5\\terminal64.exe"
+                r"C:\Program Files\MetaTrader 5\terminal64.exe"
             )
         ),
     )
@@ -319,7 +319,7 @@ def test_process_executable_path_reads_and_closes_process_handle(
         buffer: Any,
         buffer_size: object,
     ) -> int:
-        buffer.value = r"C:\\Program Files\\MetaTrader 5\\terminal64.exe"
+        buffer.value = r"C:\Program Files\MetaTrader 5\terminal64.exe"
         return 1
 
     kernel32 = SimpleNamespace(
@@ -337,7 +337,7 @@ def test_process_executable_path_reads_and_closes_process_handle(
 
     result = WindowManager._process_executable_path(456)
 
-    assert result == Path(r"C:\\Program Files\\MetaTrader 5\\terminal64.exe")
+    assert result == Path(r"C:\Program Files\MetaTrader 5\terminal64.exe")
     assert calls == ["closed:987"]
 
 
@@ -441,7 +441,7 @@ def test_find_mt5_window_rejects_multiple_windows_from_configured_executable(
         WindowManager,
         "_process_executable_path",
         staticmethod(
-            lambda process_id: Path(r"C:\\Program Files\\MetaTrader 5\\terminal64.exe")
+            lambda process_id: Path(r"C:\Program Files\MetaTrader 5\terminal64.exe")
         ),
     )
     monkeypatch.setitem(
@@ -1424,7 +1424,7 @@ def test_native_window_geometry_fails_when_dwm_query_fails(
         "_process_executable_path",
         staticmethod(
             lambda process_id: Path(
-                r"C:\\Program Files\\MetaTrader 5\\terminal64.exe"
+                r"C:\Program Files\MetaTrader 5\terminal64.exe"
             )
         ),
     )

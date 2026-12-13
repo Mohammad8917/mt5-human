@@ -13,6 +13,7 @@ from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, ClassVar, Self
+from unittest.mock import Mock
 
 import pytest
 
@@ -106,7 +107,6 @@ def test_existing_per_monitor_v2_context_is_accepted(
 ) -> None:
     """An existing exact PMv2 context is accepted when process setup is locked."""
     from ctypes import wintypes
-    from unittest.mock import Mock
 
     from mt5_human.desktop import window_manager as window_manager_module
 
@@ -148,7 +148,6 @@ def test_dpi_awareness_rejects_per_monitor_v1_context(
     setter_result: int,
 ) -> None:
     """PMv1 is rejected even if the process setter reports success."""
-    from unittest.mock import Mock
 
     from mt5_human.desktop import window_manager as window_manager_module
 
@@ -173,7 +172,6 @@ def test_dpi_awareness_fails_closed_when_exact_context_cannot_be_verified(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Missing native context comparison APIs cannot silently downgrade the contract."""
-    from unittest.mock import Mock
 
     from mt5_human.desktop import window_manager as window_manager_module
 
@@ -201,7 +199,6 @@ def test_find_mt5_window_uses_native_physical_geometry_and_dpi(
 
     from mt5_human.desktop import window_manager as window_manager_module
 
-    from unittest.mock import Mock
 
     get_dpi = Mock(return_value=144)
     fake_user32 = SimpleNamespace(
@@ -224,7 +221,6 @@ def test_find_mt5_window_uses_native_physical_geometry_and_dpi(
         rect.bottom = 720
         return 0
 
-    from unittest.mock import Mock
 
     dwm_get_attribute = Mock(side_effect=get_frame_bounds)
     monkeypatch.setattr(
@@ -1418,7 +1414,6 @@ def test_dpi_awareness_wraps_native_os_errors(
 def test_native_window_geometry_fails_when_dwm_query_fails(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from unittest.mock import Mock
 
     from mt5_human.desktop import window_manager as window_manager_module
 
@@ -1463,7 +1458,6 @@ def test_native_window_geometry_fails_when_get_dpi_for_window_is_unavailable(
 ) -> None:
     """Unknown DPI metadata is rejected rather than silently defaulted to 96 DPI."""
     from ctypes import wintypes
-    from unittest.mock import Mock
 
     from mt5_human.desktop import window_manager as window_manager_module
 
@@ -1504,7 +1498,6 @@ def test_native_window_geometry_rejects_zero_dpi(
 ) -> None:
     """A zero DPI return is invalid and must not be converted to a default scale."""
     from ctypes import wintypes
-    from unittest.mock import Mock
 
     from mt5_human.desktop import window_manager as window_manager_module
 
@@ -1591,7 +1584,6 @@ def test_native_window_geometry_rejects_invalid_dwm_bounds(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from ctypes import wintypes
-    from unittest.mock import Mock
 
     from mt5_human.desktop import window_manager as module
 

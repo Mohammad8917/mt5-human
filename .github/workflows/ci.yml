@@ -46,7 +46,7 @@ jobs:
         run: uv run python -m pytest -q
 
       - name: Run Ruff
-        run: uv run python -m ruff check --diff .
+        run: uv run python -m ruff check .
 
       - name: Run Mypy
         run: uv run python -m mypy src/mt5_human

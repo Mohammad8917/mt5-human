@@ -12,8 +12,9 @@ from math import isfinite
 from types import MappingProxyType
 from typing import Any, cast
 
-
 _MISSING = object()
+_MISSING_TIMESTAMP: datetime = cast(datetime, _MISSING)
+_MISSING_DATA: dict[str, Any] = cast(dict[str, Any], _MISSING)
 
 
 def _freeze_value(value: Any, active: set[int]) -> Any:
@@ -42,6 +43,7 @@ def _freeze_value(value: Any, active: set[int]) -> Any:
             return tuple(_freeze_value(item, active) for item in value)
         finally:
             active.remove(identity)
+        return tuple(_freeze_value(item, active) for item in value)
 
     if value is None or isinstance(value, (str, bool, int)):
         return value
@@ -77,9 +79,9 @@ class Observation:
     def __init__(
         self,
         source: str,
-        timestamp: datetime = cast(datetime, _MISSING),
+        timestamp: datetime = _MISSING_TIMESTAMP,
         confidence: float = 0.0,
-        data: dict[str, Any] = cast(dict[str, Any], _MISSING),
+        data: dict[str, Any] = _MISSING_DATA,
     ) -> None:
         """Validate inputs and retain a detached, recursively immutable data copy."""
         resolved_timestamp = datetime.now() if timestamp is _MISSING else timestamp

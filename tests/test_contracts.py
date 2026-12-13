@@ -81,21 +81,28 @@ def test_immutability() -> None:
         observation.confidence = 0.9
 
 
-def test_data_is_deeply_immutable() -> None:
+def test_data_returns_detached_mutable_snapshots() -> None:
     observation = Observation(
         source="screen",
         data={"nested": {"items": ["first", {"value": 1}]}},
     )
+    snapshot = observation.data
+    snapshot["key"] = "value"
+    snapshot["nested"]["key"] = "value"
+    snapshot["nested"]["items"].append("second")
+    snapshot["nested"]["items"][1]["value"] = 2
+
+    assert observation.data == {"nested": {"items": ["first", {"value": 1}]}}
+
+
+def test_internal_data_is_recursively_immutable() -> None:
+    observation = Observation(source="screen", data={"nested": {"items": ["x"]}})
     with pytest.raises(TypeError):
-        observation.data["key"] = "value"  # type: ignore[index]
+        observation._data["new"] = "value"  # type: ignore[index]
     with pytest.raises(TypeError):
-        dict.__setitem__(observation.data, "bypass", "blocked")  # type: ignore[arg-type]
-    with pytest.raises(TypeError):
-        observation.data["nested"]["key"] = "value"  # type: ignore[index]
+        observation._data["nested"]["new"] = "value"  # type: ignore[index]
     with pytest.raises(AttributeError):
-        observation.data["nested"]["items"].append("second")
-    with pytest.raises(TypeError):
-        observation.data["nested"]["items"][1]["value"] = 2  # type: ignore[index]
+        observation._data["nested"]["items"].append("y")
 
 
 def test_data_does_not_retain_nested_input_aliases() -> None:
@@ -104,12 +111,17 @@ def test_data_does_not_retain_nested_input_aliases() -> None:
     observation = Observation(source="screen", data=data)
     nested["items"].append("after")
     data["new"] = "value"
-    assert observation.to_dict()["data"] == {"nested": {"items": ["before"]}}
+    assert observation.data == {"nested": {"items": ["before"]}}
 
 
 def test_data_rejects_non_mapping_root() -> None:
     with pytest.raises(TypeError, match="data must be a dictionary"):
         Observation(source="screen", data=[])  # type: ignore[arg-type]
+
+
+def test_explicit_none_data_is_rejected() -> None:
+    with pytest.raises(TypeError, match="data must be a dictionary"):
+        Observation(source="screen", data=None)
 
 
 def test_data_rejects_non_string_object_keys() -> None:
@@ -151,7 +163,7 @@ def test_to_dict_returns_detached_mutable_json_data() -> None:
     observation = Observation(source="screen", data={"nested": {"items": ["a"]}})
     exported = observation.to_dict()
     exported["data"]["nested"]["items"].append("b")
-    assert observation.data["nested"]["items"] == ("a",)
+    assert observation.data["nested"]["items"] == ["a"]
 
 
 def test_nonexistent_file(tmp_path: Path) -> None:

@@ -159,11 +159,12 @@ class Application:
 
     def unsubscribe(self, event_type: str, handler: EventHandler) -> None:
         """Release one EventBus subscription owned by this application."""
-        self.event_bus.unsubscribe(event_type, handler)
         try:
-            self._event_subscriptions.remove((event_type, handler))
+            subscription_index = self._event_subscriptions.index((event_type, handler))
         except ValueError:
             return
+        self.event_bus.unsubscribe(event_type, handler)
+        del self._event_subscriptions[subscription_index]
 
     def close(self) -> None:
         """Release every EventBus and state subscription owned by this application."""

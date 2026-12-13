@@ -159,9 +159,30 @@ class Application:
         """Forward state transitions to subscribers on the application event bus."""
         self.event_bus.publish("application.state_changed", state)
 
-    def authorize_interaction(self, action: str) -> None:
-        """Fail closed unless a requested UI action is explicitly permitted."""
-        self.interaction_guard.require_allowed(action)
+    def authorize_interaction(self, action: str) -> str:
+        """Authorize an allow-listed UI action and publish an audit-only event.
+
+        Authorization never performs mouse, keyboard, or trading operations.
+        A separately reviewed executor would be required to consume an action.
+        """
+        try:
+            self.interaction_guard.require_allowed(action)
+        except PermissionError:
+            self.event_bus.publish(
+                "interaction.authorization_denied",
+                {"action": action, "execution_performed": False},
+            )
+            raise
+
+        normalized_action = action.strip().lower()
+        self.event_bus.publish(
+            "interaction.authorization_granted",
+            {
+                "action": normalized_action,
+                "execution_performed": False,
+            },
+        )
+        return normalized_action
 
     def show_observation_by_id(self, observation_id: int) -> Observation | None:
         """Retrieve and display one stored observation through the dashboard."""

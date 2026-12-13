@@ -121,7 +121,15 @@ class Application:
             if terminal_panel is not None
             else TerminalPanel(self.observation_repository)
         )
+        self._state_subscription_active = True
         self.state_manager.subscribe(self._publish_state_change)
+
+    def close(self) -> None:
+        """Release the state-change subscription owned by this application."""
+        if not self._state_subscription_active:
+            return
+        self.state_manager.unsubscribe(self._publish_state_change)
+        self._state_subscription_active = False
 
     def _publish_state_change(self, state: AppState) -> None:
         """Forward state transitions to subscribers on the application event bus."""

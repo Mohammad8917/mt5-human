@@ -19,9 +19,7 @@ from mt5_human.desktop.desktop_state import DesktopState
 from mt5_human.desktop.window_manager import WindowInfo
 from mt5_human.intelligence.reasoning.analysis_report import AnalysisReport
 from mt5_human.storage import database
-from mt5_human.storage.analysis_repository import AnalysisRepository
 from mt5_human.storage.observation_repository import ObservationRepository
-from mt5_human.storage.screenshot_repository import ScreenshotRepository
 
 
 def write_config(tmp_path: Path) -> Path:

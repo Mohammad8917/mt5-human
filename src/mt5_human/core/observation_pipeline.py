@@ -52,6 +52,21 @@ class ObservationPipeline:
         self._ocr_language = ocr_language
         self._confidence_threshold = float(confidence_threshold)
 
+    @property
+    def observation_repository(self) -> ObservationRepository:
+        """Expose the pipeline's persistence boundary for application composition."""
+        return self._observation_repository
+
+    @property
+    def screenshot_repository(self) -> ScreenshotRepository:
+        """Expose the pipeline's evidence repository for application composition."""
+        return self._screenshot_repository
+
+    @property
+    def analysis_repository(self) -> AnalysisRepository:
+        """Expose the pipeline's report repository for application composition."""
+        return self._analysis_repository
+
     @staticmethod
     def _sha256(image_path: Path) -> str:
         """Calculate a streaming SHA-256 digest for the captured image."""

@@ -85,7 +85,13 @@ def test_application_renders_read_only_panels_after_analysis(tmp_path: Path) -> 
     desktop = DesktopState(1920, 1080, 1.5, window)
 
     class FakePipeline:
-        def process(self, image_path: Path) -> AnalysisReport:
+        def process(
+            self,
+            image_path: Path,
+            *,
+            window_info: WindowInfo | None = None,
+        ) -> AnalysisReport:
+            calls.append(("pipeline-window", window_info))
             return report
 
     class FakeDashboard:
@@ -121,6 +127,7 @@ def test_application_renders_read_only_panels_after_analysis(tmp_path: Path) -> 
         tmp_path / "capture.png", window_info=window, desktop_state=desktop
     ) is report
     assert calls == [
+        ("pipeline-window", window),
         window,
         desktop,
         "dashboard-observations",
@@ -297,4 +304,35 @@ def test_application_rejects_split_injected_pipeline_repository_graph(
             config_path=str(write_config(tmp_path)),
             pipeline=pipeline,
             observation_repository=ObservationRepository(),
+        )
+
+
+def test_application_rejects_mismatched_window_and_desktop_snapshot(
+    tmp_path: Path,
+) -> None:
+    report = make_report()
+
+    class FakePipeline:
+        def process(
+            self,
+            image_path: Path,
+            *,
+            window_info: WindowInfo | None = None,
+        ) -> AnalysisReport:
+            del image_path, window_info
+            return report
+
+    window = WindowInfo("MetaTrader 5", 100, 100, 800, 600)
+    other_window = WindowInfo("MetaTrader 5", 200, 100, 800, 600)
+    desktop = DesktopState(1920, 1080, window_info=other_window)
+    app = Application(
+        config_path=str(write_config(tmp_path)),
+        pipeline=FakePipeline(),  # type: ignore[arg-type]
+    )
+
+    with pytest.raises(ValueError, match="does not match the supplied desktop snapshot"):
+        app.run(
+            tmp_path / "capture.png",
+            window_info=window,
+            desktop_state=desktop,
         )

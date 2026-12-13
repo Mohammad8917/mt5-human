@@ -15,3 +15,4 @@ desktop:
 ocr:
   languages: fas+eng
   confidence_threshold: 0.5
+  binarization_threshold: null

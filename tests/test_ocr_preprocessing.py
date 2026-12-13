@@ -43,7 +43,7 @@ def test_configured_binarization_runs_before_tesseract(
         output_type: object,
     ) -> dict[str, list[str]]:
         del lang, config, output_type
-        assert set(image.getdata()) <= {0, 255}
+        assert set(image.get_flattened_data()) <= {0, 255}
         return {"text": ["XAUUSD"], "conf": ["95"]}
 
     monkeypatch.setattr(ImagePreprocessor, "binarize", track_binarize)

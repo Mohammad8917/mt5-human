@@ -24,13 +24,7 @@ class AnalysisReport:
     def to_dict(self) -> dict[str, object]:
         """Return a plain dictionary without performing I/O or analysis."""
         observations = [
-            {
-                "source": observation.source,
-                "timestamp": observation.timestamp.isoformat(),
-                "confidence": observation.confidence,
-                "data": dict(observation.data),
-            }
-            for observation in self.observations
+            observation.to_dict() for observation in self.observations
         ]
 
         evidence: dict[str, object] | None = None

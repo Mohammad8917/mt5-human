@@ -151,25 +151,42 @@ class WindowManager:
 
     @staticmethod
     def _physical_geometry(window: Any) -> tuple[int, int, int, int, float]:
-        """Read the native outer window rectangle and its DPI when available."""
+        """Read DWM's visible frame bounds in physical screen coordinates."""
         hwnd = getattr(window, "_hWnd", None)
         if sys.platform == "win32" and hwnd is not None:
             from ctypes import wintypes
 
-            user32 = ctypes.windll.user32
+            native_handle = wintypes.HWND(hwnd)
             rect = wintypes.RECT()
-            if not user32.GetWindowRect(wintypes.HWND(hwnd), ctypes.byref(rect)):
-                raise OSError("GetWindowRect failed for the MT5 window")
-            dpi_getter = getattr(user32, "GetDpiForWindow", None)
-            dpi = int(dpi_getter(wintypes.HWND(hwnd))) if dpi_getter else 96
-            scale = dpi / 96.0 if dpi > 0 else 1.0
-            return (
-                rect.left,
-                rect.top,
-                rect.right - rect.left,
-                rect.bottom - rect.top,
-                scale,
+            dwm_get_attribute = ctypes.windll.dwmapi.DwmGetWindowAttribute
+            dwm_get_attribute.argtypes = [
+                wintypes.HWND,
+                wintypes.DWORD,
+                ctypes.POINTER(wintypes.RECT),
+                wintypes.DWORD,
+            ]
+            dwm_get_attribute.restype = ctypes.c_long
+            result = dwm_get_attribute(
+                native_handle,
+                9,  # DWMWA_EXTENDED_FRAME_BOUNDS
+                ctypes.byref(rect),
+                ctypes.sizeof(rect),
             )
+            if result != 0:
+                raise OSError(
+                    "DwmGetWindowAttribute failed for the MT5 visible frame "
+                    f"(HRESULT 0x{result & 0xFFFFFFFF:08X})"
+                )
+
+            width = rect.right - rect.left
+            height = rect.bottom - rect.top
+            if width <= 0 or height <= 0:
+                raise OSError("DWM returned invalid visible frame bounds for MT5")
+
+            dpi_getter = getattr(ctypes.windll.user32, "GetDpiForWindow", None)
+            dpi = int(dpi_getter(native_handle)) if dpi_getter else 96
+            scale = dpi / 96.0 if dpi > 0 else 1.0
+            return rect.left, rect.top, width, height, scale
 
         return window.left, window.top, window.width, window.height, 1.0
 

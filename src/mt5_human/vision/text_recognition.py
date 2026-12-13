@@ -29,12 +29,26 @@ class OCRExecutionError(RuntimeError):
 class TextRecognition:
     """Extract recognized text and confidence values from an image."""
 
-    def __init__(self, tesseract_cmd: str | Path | None = None) -> None:
-        """Configure the optional path to the Tesseract executable.
+    def __init__(
+        self,
+        tesseract_cmd: str | Path | None = None,
+        *,
+        binarization_threshold: int | None = None,
+    ) -> None:
+        """Configure Tesseract and an optional grayscale binarization stage.
 
         pytesseract exposes the executable path as module-level configuration.
-        Supplying a path therefore updates that shared setting.
+        Supplying a path therefore updates that shared setting. Binarization is
+        disabled by default because thresholding can remove useful chart detail.
         """
+        if binarization_threshold is not None:
+            if isinstance(binarization_threshold, bool) or not isinstance(
+                binarization_threshold, int
+            ):
+                raise TypeError("binarization_threshold must be an integer or None")
+            if not 0 <= binarization_threshold <= 255:
+                raise ValueError("binarization_threshold must be between 0 and 255")
+        self._binarization_threshold = binarization_threshold
         self.tesseract_cmd = (
             str(Path(tesseract_cmd)) if tesseract_cmd is not None else None
         )
@@ -82,6 +96,11 @@ class TextRecognition:
             image = self._preprocessor.enhance_contrast(
                 self._preprocessor.to_grayscale(image)
             )
+            if self._binarization_threshold is not None:
+                image = self._preprocessor.binarize(
+                    image,
+                    threshold=self._binarization_threshold,
+                )
 
             # PSM 6 is suitable for normal multi-line terminal regions.
             # Some single-line RTL text (notably Persian) is not segmented

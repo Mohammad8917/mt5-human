@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from mt5_human.contracts.evidence import VisualEvidence
 from mt5_human.contracts.observations import Observation
 from mt5_human.core.application import Application
 from mt5_human.core.lifecycle import Lifecycle
@@ -17,7 +18,10 @@ from mt5_human.core.state_manager import AppState, StateManager
 from mt5_human.desktop.desktop_state import DesktopState
 from mt5_human.desktop.window_manager import WindowInfo
 from mt5_human.intelligence.reasoning.analysis_report import AnalysisReport
+from mt5_human.storage import database
+from mt5_human.storage.analysis_repository import AnalysisRepository
 from mt5_human.storage.observation_repository import ObservationRepository
+from mt5_human.storage.screenshot_repository import ScreenshotRepository
 
 
 def write_config(tmp_path: Path) -> Path:
@@ -275,7 +279,9 @@ def test_application_composes_one_shared_repository_graph(tmp_path: Path) -> Non
     assert app.pipeline.analysis_repository is app.analysis_repository
     assert app.dashboard._observation_repository is app.observation_repository
     assert app.dashboard._analysis_repository is app.analysis_repository
+    assert app.dashboard._screenshot_repository is app.screenshot_repository
     assert app.terminal_panel._observation_repository is app.observation_repository
+    assert app.terminal_panel._screenshot_repository is app.screenshot_repository
     assert app.analysis_panel._analysis_repository is app.analysis_repository
 
 
@@ -336,3 +342,31 @@ def test_application_rejects_mismatched_window_and_desktop_snapshot(
             window_info=window,
             desktop_state=desktop,
         )
+
+
+def test_application_retrieves_all_persisted_record_types_by_id(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "application-records.db")
+    app = Application(config_path=str(write_config(tmp_path)))
+
+    observation = Observation(source="ocr", data={"symbol": "XAUUSD"})
+    report = AnalysisReport(observations=(observation,), conclusion="Human review.")
+    evidence = VisualEvidence(
+        image_path=tmp_path / "capture.png",
+        integrity_hash="sha256:application-evidence",
+    )
+    observation_id = app.observation_repository.save(observation)
+    report_id = app.analysis_repository.save(report)
+    evidence_id = app.screenshot_repository.save(evidence)
+
+    assert app.show_observation_by_id(observation_id) == observation
+    assert app.show_report_by_id(report_id) == report
+    assert app.show_evidence_by_id(evidence_id) == evidence
+
+    output = capsys.readouterr().out
+    assert f"id={observation_id}" in output
+    assert f"id={report_id}" in output
+    assert f"id={evidence_id}" in output

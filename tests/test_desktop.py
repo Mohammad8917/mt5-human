@@ -954,6 +954,7 @@ def test_activate_restores_minimized_window_before_maximizing(
         [
             (True, False),
             (False, False),
+            (False, False),
             (False, True),
             (False, True),
         ]

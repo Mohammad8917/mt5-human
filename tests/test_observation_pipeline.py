@@ -15,6 +15,7 @@ from mt5_human.desktop.window_manager import WindowInfo
 from mt5_human.storage import database
 from mt5_human.storage.analysis_repository import AnalysisRepository
 from mt5_human.storage.observation_repository import ObservationRepository
+from mt5_human.storage.screenshot_repository import ScreenshotRepository
 
 
 def test_pipeline_processes_and_persists_image_end_to_end(

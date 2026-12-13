@@ -12,10 +12,12 @@ import pytest
 from mt5_human.contracts.observations import Observation
 from mt5_human.core.application import Application
 from mt5_human.core.lifecycle import Lifecycle
+from mt5_human.core.observation_pipeline import ObservationPipeline
 from mt5_human.core.state_manager import AppState, StateManager
 from mt5_human.desktop.desktop_state import DesktopState
 from mt5_human.desktop.window_manager import WindowInfo
 from mt5_human.intelligence.reasoning.analysis_report import AnalysisReport
+from mt5_human.storage.observation_repository import ObservationRepository
 
 
 def write_config(tmp_path: Path) -> Path:
@@ -283,3 +285,16 @@ def test_application_reuses_state_manager_from_injected_lifecycle(
 
     assert app.state_manager is state_manager
     assert app.lifecycle is lifecycle
+
+
+def test_application_rejects_split_injected_pipeline_repository_graph(
+    tmp_path: Path,
+) -> None:
+    pipeline = ObservationPipeline()
+
+    with pytest.raises(ValueError, match="must be shared with the injected pipeline"):
+        Application(
+            config_path=str(write_config(tmp_path)),
+            pipeline=pipeline,
+            observation_repository=ObservationRepository(),
+        )

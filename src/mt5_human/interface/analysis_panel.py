@@ -1,6 +1,6 @@
-"""Read-only console display of stored analysis reports.
+"""Read-only display of persisted analysis reports.
 
-Responsibility: Display analysis report summaries without performing analysis.
+Responsibility: Display individual and recent analysis report records by stable ID.
 Version: v1.00
 Python: 3.13.17+
 """
@@ -10,26 +10,32 @@ from mt5_human.storage.analysis_repository import AnalysisRepository
 
 
 class AnalysisPanel:
-    """Render individual and recent analysis reports in the console."""
+    """Render individual and recent analysis reports."""
 
     def __init__(
         self,
         analysis_repository: AnalysisRepository | None = None,
     ) -> None:
-        """Create the panel with an optional analysis repository."""
+        """Create the panel over the application's shared analysis repository."""
         self._analysis_repository = (
             analysis_repository
             if analysis_repository is not None
             else AnalysisRepository()
         )
 
-    def show_report(self, report: AnalysisReport | None) -> None:
-        """Print one analysis report, or a message when it is unavailable."""
+    @staticmethod
+    def show_report(
+        report: AnalysisReport | None,
+        *,
+        record_id: int | None = None,
+    ) -> None:
+        """Print one analysis report and its optional persistent identifier."""
         if report is None:
             print("No analysis report available.")
             return
 
-        print("Analysis report:")
+        prefix = f"id={record_id} " if record_id is not None else ""
+        print(f"Analysis report: {prefix}")
         print(f"  conclusion={report.conclusion}")
         print(f"  observations={len(report.observations)}")
         print(f"  timestamp={report.timestamp.isoformat()}")
@@ -45,27 +51,32 @@ class AnalysisPanel:
             print(f"  evidence_region={report.evidence.region}")
             print(f"  evidence_integrity_hash={report.evidence.integrity_hash}")
 
+    def show_report_by_id(self, report_id: int) -> AnalysisReport | None:
+        """Retrieve and display one report using its persistent identifier."""
+        report = self._analysis_repository.get_by_id(report_id)
+        self.show_report(report, record_id=report_id)
+        return report
+
     def show_recent_reports(
         self,
         limit: int = 5,
         *,
         empty_message: str = "No stored analysis reports.",
     ) -> None:
-        """Print up to limit most recent reports, newest first."""
+        """Print up to limit recent reports with IDs, newest first."""
         if limit < 0:
             raise ValueError("limit must be greater than or equal to zero")
 
-        reports = self._analysis_repository.get_all()
-        recent_reports = list(reversed(reports[-limit:])) if limit else []
-
-        if not recent_reports:
+        records = self._analysis_repository.get_all_with_ids()
+        recent_records = list(reversed(records[-limit:])) if limit else []
+        if not recent_records:
             print(empty_message)
             return
 
-        print(f"Recent analysis reports ({len(recent_reports)}):")
-        for report in recent_reports:
+        print(f"Recent analysis reports ({len(recent_records)}):")
+        for record_id, report in recent_records:
             print(
-                f"  conclusion={report.conclusion} "
+                f"  id={record_id} conclusion={report.conclusion} "
                 f"observations={len(report.observations)} "
                 f"timestamp={report.timestamp.isoformat()}"
             )

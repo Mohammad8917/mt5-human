@@ -95,8 +95,8 @@ def _required_setting(settings: dict[str, Any], key: str, default: str) -> str:
 
 def main() -> None:
     """Launch MT5, capture its configured window, and analyze the captured image."""
+    application = Application()
     try:
-        application = Application()
         desktop_settings = application.config.get("desktop", {})
         if not isinstance(desktop_settings, dict):
             raise TypeError("Configuration section 'desktop' must be a mapping")
@@ -138,6 +138,7 @@ def main() -> None:
 
     finally:
         application.close()
+
 
 if __name__ == "__main__":
     main()

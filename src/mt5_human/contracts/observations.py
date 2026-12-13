@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from math import isfinite
 from types import MappingProxyType
-from typing import Any
+from typing import Any, cast
 
 
 _MISSING = object()
@@ -79,7 +79,7 @@ class Observation:
         source: str,
         timestamp: datetime | None = None,
         confidence: float = 0.0,
-        data: Any = _MISSING,
+        data: dict[str, Any] = cast(dict[str, Any], _MISSING),
     ) -> None:
         """Validate inputs and retain a detached, recursively immutable data copy."""
         resolved_timestamp = datetime.now() if timestamp is None else timestamp

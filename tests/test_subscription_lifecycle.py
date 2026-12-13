@@ -7,6 +7,8 @@ Python: 3.13.17+
 
 from pathlib import Path
 
+import pytest
+
 from mt5_human.core.application import Application
 from mt5_human.core.state_manager import AppState, StateManager
 
@@ -56,3 +58,50 @@ def test_application_close_releases_its_state_subscription(tmp_path: Path) -> No
     state_manager.set_state(AppState.STOPPED)
 
     assert received == [AppState.RUNNING]
+
+
+def test_application_unsubscribe_releases_owned_event_handler(tmp_path: Path) -> None:
+    config_path = tmp_path / "application.yaml"
+    config_path.write_text(
+        "app:\n  name: mt5-human\n  version: '1.00'\n",
+        encoding="utf-8",
+    )
+    app = Application(config_path=str(config_path))
+    received: list[object] = []
+
+    def handler(payload: object) -> None:
+        received.append(payload)
+
+    app.subscribe("test.event", handler)
+    app.unsubscribe("test.event", handler)
+    app.event_bus.publish("test.event", "after-unsubscribe")
+
+    assert received == []
+
+
+def test_application_close_releases_all_owned_event_handlers(
+    tmp_path: Path,
+) -> None:
+    config_path = tmp_path / "application.yaml"
+    config_path.write_text(
+        "app:\n  name: mt5-human\n  version: '1.00'\n",
+        encoding="utf-8",
+    )
+    app = Application(config_path=str(config_path))
+    received: list[object] = []
+
+    def first_handler(payload: object) -> None:
+        received.append(("first", payload))
+
+    def second_handler(payload: object) -> None:
+        received.append(("second", payload))
+
+    app.subscribe("test.event", first_handler)
+    app.subscribe("test.event", second_handler)
+    app.close()
+    app.close()
+    app.event_bus.publish("test.event", "after-close")
+
+    assert received == []
+    with pytest.raises(RuntimeError, match="Application is closed"):
+        app.subscribe("test.event", first_handler)

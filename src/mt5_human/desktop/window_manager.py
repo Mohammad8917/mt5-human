@@ -135,6 +135,7 @@ class WindowManager:
             if set_context is not None:
                 set_context.argtypes = [wintypes.HANDLE]
                 set_context.restype = wintypes.BOOL
+                set_context(wintypes.HANDLE(-4))
                 # Do not return on success: a thread-specific DPI context can
                 # override the process default, so verify this calling thread.
 

@@ -12,7 +12,7 @@ from typing import Any
 from mt5_human.contracts.evidence import VisualEvidence
 from mt5_human.contracts.observations import Observation
 from mt5_human.core.configuration import Configuration
-from mt5_human.core.event_bus import EventBus
+from mt5_human.core.event_bus import EventBus, EventHandler
 from mt5_human.core.lifecycle import Lifecycle
 from mt5_human.core.observation_pipeline import ObservationPipeline
 from mt5_human.core.state_manager import AppState, StateManager
@@ -146,14 +146,36 @@ class Application:
             )
         )
         self._state_subscription_active = True
+        self._event_subscriptions: list[tuple[str, EventHandler]] = []
+        self._closed = False
         self.state_manager.subscribe(self._publish_state_change)
 
-    def close(self) -> None:
-        """Release the state-change subscription owned by this application."""
-        if not self._state_subscription_active:
+    def subscribe(self, event_type: str, handler: EventHandler) -> None:
+        """Register and track an EventBus subscription owned by this application."""
+        if self._closed:
+            raise RuntimeError("Application is closed")
+        self.event_bus.subscribe(event_type, handler)
+        self._event_subscriptions.append((event_type, handler))
+
+    def unsubscribe(self, event_type: str, handler: EventHandler) -> None:
+        """Release one EventBus subscription owned by this application."""
+        self.event_bus.unsubscribe(event_type, handler)
+        try:
+            self._event_subscriptions.remove((event_type, handler))
+        except ValueError:
             return
-        self.state_manager.unsubscribe(self._publish_state_change)
-        self._state_subscription_active = False
+
+    def close(self) -> None:
+        """Release every EventBus and state subscription owned by this application."""
+        if self._closed:
+            return
+        for event_type, handler in tuple(self._event_subscriptions):
+            self.event_bus.unsubscribe(event_type, handler)
+        self._event_subscriptions.clear()
+        if self._state_subscription_active:
+            self.state_manager.unsubscribe(self._publish_state_change)
+            self._state_subscription_active = False
+        self._closed = True
 
     def _publish_state_change(self, state: AppState) -> None:
         """Forward state transitions to subscribers on the application event bus."""

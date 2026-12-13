@@ -185,6 +185,8 @@ def test_find_mt5_window_uses_native_physical_geometry_and_dpi(
     get_dpi = Mock(return_value=144)
     fake_user32 = SimpleNamespace(
         SetProcessDpiAwarenessContext=lambda context: 1,
+        GetThreadDpiAwarenessContext=lambda: object(),
+        AreDpiAwarenessContextsEqual=lambda current, expected: 1,
         GetDpiForWindow=get_dpi,
     )
 
@@ -1401,6 +1403,8 @@ def test_native_window_geometry_fails_when_dwm_query_fails(
 
     fake_user32 = SimpleNamespace(
         SetProcessDpiAwarenessContext=lambda context: 1,
+        GetThreadDpiAwarenessContext=lambda: object(),
+        AreDpiAwarenessContextsEqual=lambda current, expected: 1,
     )
     fake_dwm = SimpleNamespace(
         DwmGetWindowAttribute=Mock(return_value=0x80004005),

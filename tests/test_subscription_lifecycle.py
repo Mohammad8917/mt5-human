@@ -105,3 +105,24 @@ def test_application_close_releases_all_owned_event_handlers(
     assert received == []
     with pytest.raises(RuntimeError, match="Application is closed"):
         app.subscribe("test.event", first_handler)
+
+
+def test_application_unsubscribe_does_not_remove_external_subscription(
+    tmp_path: Path,
+) -> None:
+    config_path = tmp_path / "application.yaml"
+    config_path.write_text(
+        "app:\n  name: mt5-human\n  version: '1.00'\n",
+        encoding="utf-8",
+    )
+    app = Application(config_path=str(config_path))
+    received: list[object] = []
+
+    def external_handler(payload: object) -> None:
+        received.append(payload)
+
+    app.event_bus.subscribe("external.event", external_handler)
+    app.unsubscribe("external.event", external_handler)
+    app.event_bus.publish("external.event", "still-owned-externally")
+
+    assert received == ["still-owned-externally"]

@@ -121,7 +121,7 @@ def test_data_rejects_non_mapping_root() -> None:
 
 def test_explicit_none_data_is_rejected() -> None:
     with pytest.raises(TypeError, match="data must be a dictionary"):
-        Observation(source="screen", data=None)
+        Observation(source="screen", data=None)  # type: ignore[arg-type]
 
 
 def test_data_rejects_non_string_object_keys() -> None:

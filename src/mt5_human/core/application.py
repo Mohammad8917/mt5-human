@@ -14,6 +14,8 @@ from mt5_human.core.event_bus import EventBus
 from mt5_human.core.lifecycle import Lifecycle
 from mt5_human.core.observation_pipeline import ObservationPipeline
 from mt5_human.core.state_manager import AppState, StateManager
+from mt5_human.contracts.evidence import VisualEvidence
+from mt5_human.contracts.observations import Observation
 from mt5_human.desktop.desktop_state import DesktopState
 from mt5_human.desktop.window_manager import WindowInfo
 from mt5_human.intelligence.reasoning.analysis_report import AnalysisReport
@@ -122,6 +124,7 @@ class Application:
             else Dashboard(
                 observation_repository=self.observation_repository,
                 analysis_repository=self.analysis_repository,
+                screenshot_repository=self.screenshot_repository,
             )
         )
         self.event_bus = event_bus if event_bus is not None else EventBus()
@@ -156,6 +159,18 @@ class Application:
     def authorize_interaction(self, action: str) -> None:
         """Fail closed unless a requested UI action is explicitly permitted."""
         self.interaction_guard.require_allowed(action)
+
+    def show_observation_by_id(self, observation_id: int) -> Observation | None:
+        """Retrieve and display one stored observation through the dashboard."""
+        return self.dashboard.show_observation_by_id(observation_id)
+
+    def show_report_by_id(self, report_id: int) -> AnalysisReport | None:
+        """Retrieve and display one stored report through the dashboard."""
+        return self.dashboard.show_report_by_id(report_id)
+
+    def show_evidence_by_id(self, evidence_id: int) -> VisualEvidence | None:
+        """Retrieve and display screenshot evidence through the dashboard."""
+        return self.dashboard.show_evidence_by_id(evidence_id)
 
     def run(
         self,

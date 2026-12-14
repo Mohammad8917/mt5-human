@@ -692,7 +692,7 @@ def test_ocr_rejects_invalid_language_configuration(
 
 
 @pytest.mark.parametrize("raw_confidence", [None, "not-a-number"])
-def test_ocr_rejects_unparseable_confidence_output(
+def test_ocr_skips_tokens_with_unparseable_confidence(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     raw_confidence: object,

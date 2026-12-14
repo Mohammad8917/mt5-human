@@ -208,16 +208,21 @@ class ScreenshotRepository:
         """Convert a SQLite row into the public VisualEvidence contract."""
         image_path, timestamp, region_json, integrity_hash = row
         region_data = json.loads(region_json)
-        region = (
-            (
-                int(region_data[0]),
-                int(region_data[1]),
-                int(region_data[2]),
-                int(region_data[3]),
+        if region_data is None:
+            region = None
+        else:
+            if not isinstance(region_data, list):
+                raise ValueError("stored region must be a JSON array or null")
+            if len(region_data) != 4:
+                raise ValueError("stored region must contain exactly four integers")
+            if any(type(value) is not int for value in region_data):
+                raise ValueError("stored region must contain exactly four integers")
+            region = (
+                region_data[0],
+                region_data[1],
+                region_data[2],
+                region_data[3],
             )
-            if region_data is not None
-            else None
-        )
         return VisualEvidence(
             image_path=Path(image_path) if image_path is not None else None,
             timestamp=normalize_utc(datetime.fromisoformat(timestamp)),

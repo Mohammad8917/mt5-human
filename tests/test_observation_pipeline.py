@@ -362,3 +362,43 @@ def test_pipeline_does_not_persist_when_ocr_fails(
     assert ScreenshotRepository().get_all() == []
     assert ObservationRepository().get_all() == []
     assert AnalysisRepository().get_all() == []
+
+
+
+def test_pipeline_uses_mt5_window_title_when_ocr_misses_chart_labels(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    image_path = tmp_path / "mt5.png"
+    image_path.write_bytes(b"fake-image-content")
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "title-fallback.db")
+    window = WindowInfo(
+        title="Metagold-Server: Demo Account - Hedge - [XAUUSD,M5]",
+        left=0,
+        top=0,
+        width=1366,
+        height=720,
+    )
+
+    class FakeTextRecognition:
+        def extract_text(
+            self,
+            path: Path,
+            confidence_threshold: float,
+            lang: str,
+        ) -> Observation:
+            return Observation(
+                source="ocr:mt5.png",
+                confidence=0.0,
+                data={"texts": []},
+            )
+
+    report = ObservationPipeline(
+        text_recognition=FakeTextRecognition()  # type: ignore[arg-type]
+    ).process(image_path, window_info=window)
+
+    chart_observation = report.observations[1]
+    assert chart_observation.data["symbol"] == "XAUUSD"
+    assert chart_observation.data["timeframe"] == "M5"
+    assert chart_observation.data["symbol_source"] == "window_title"
+    assert chart_observation.data["timeframe_source"] == "window_title"

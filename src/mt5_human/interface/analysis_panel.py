@@ -1,12 +1,13 @@
 """Read-only display of persisted analysis reports.
 
 Responsibility: Display individual and recent analysis report records by stable ID.
-Dependencies: mt5_human.intelligence.reasoning.analysis_report; mt5_human.storage.analysis_repository
+Dependencies: mt5_human.contracts.time; mt5_human.intelligence.reasoning.analysis_report; mt5_human.storage.analysis_repository
 Version: v1.00
 Python: 3.13.17
 Author: hasanzadeh
 """
 
+from mt5_human.contracts.time import to_display_timezone
 from mt5_human.intelligence.reasoning.analysis_report import AnalysisReport
 from mt5_human.storage.analysis_repository import AnalysisRepository
 
@@ -40,7 +41,7 @@ class AnalysisPanel:
         print(f"Analysis report: {prefix}")
         print(f"  conclusion={report.conclusion}")
         print(f"  observations={len(report.observations)}")
-        print(f"  timestamp={report.timestamp.isoformat()}")
+        print(f"  timestamp={to_display_timezone(report.timestamp).isoformat()}")
 
         if report.evidence is None:
             print("  evidence=none")
@@ -48,7 +49,7 @@ class AnalysisPanel:
             print(f"  evidence_path={report.evidence.image_path}")
             print(
                 "  evidence_timestamp="
-                f"{report.evidence.timestamp.isoformat()}"
+                f"{to_display_timezone(report.evidence.timestamp).isoformat()}"
             )
             print(f"  evidence_region={report.evidence.region}")
             print(f"  evidence_integrity_hash={report.evidence.integrity_hash}")

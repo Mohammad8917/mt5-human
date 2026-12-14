@@ -7,7 +7,7 @@ Python: 3.13.17
 Author: hasanzadeh
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, tzinfo
 
 
 def normalize_utc(value: datetime) -> datetime:
@@ -17,3 +17,16 @@ def normalize_utc(value: datetime) -> datetime:
     if value.tzinfo is None or value.utcoffset() is None:
         return value.replace(tzinfo=UTC)
     return value.astimezone(UTC)
+
+
+def to_display_timezone(value: datetime, target_timezone: tzinfo | None = None) -> datetime:
+    """Convert a UTC-normalized timestamp only at the presentation boundary.
+
+    When no timezone is supplied, the operating system's local timezone is used.
+    """
+    normalized = normalize_utc(value)
+    return (
+        normalized.astimezone(target_timezone)
+        if target_timezone is not None
+        else normalized.astimezone()
+    )

@@ -1,7 +1,7 @@
 """Read-only display of MetaTrader desktop state and stored visual records.
 
 Responsibility: Display terminal geometry, observations, and screenshot evidence.
-Dependencies: mt5_human.contracts.evidence; mt5_human.contracts.observations; mt5_human.desktop.desktop_state; mt5_human.desktop.window_manager; mt5_human.storage.observation_repository; mt5_human.storage.screenshot_repository
+Dependencies: mt5_human.contracts.evidence; mt5_human.contracts.observations; mt5_human.contracts.time; mt5_human.desktop.desktop_state; mt5_human.desktop.window_manager; mt5_human.storage.observation_repository; mt5_human.storage.screenshot_repository
 Version: v1.00
 Python: 3.13.17
 Author: hasanzadeh
@@ -9,6 +9,7 @@ Author: hasanzadeh
 
 from mt5_human.contracts.evidence import VisualEvidence
 from mt5_human.contracts.observations import Observation
+from mt5_human.contracts.time import to_display_timezone
 from mt5_human.desktop.desktop_state import DesktopState
 from mt5_human.desktop.window_manager import WindowInfo
 from mt5_human.storage.observation_repository import ObservationRepository
@@ -75,7 +76,7 @@ class TerminalPanel:
         print(
             f"Observation: {prefix}source={observation.source} "
             f"confidence={observation.confidence} "
-            f"timestamp={observation.timestamp.isoformat()} "
+            f"timestamp={to_display_timezone(observation.timestamp).isoformat()} "
             f"data={observation.data}"
         )
 
@@ -92,7 +93,7 @@ class TerminalPanel:
         prefix = f"id={record_id} " if record_id is not None else ""
         print(
             f"Screenshot evidence: {prefix}path={evidence.image_path} "
-            f"timestamp={evidence.timestamp.isoformat()} "
+            f"timestamp={to_display_timezone(evidence.timestamp).isoformat()} "
             f"region={evidence.region} "
             f"integrity_hash={evidence.integrity_hash}"
         )

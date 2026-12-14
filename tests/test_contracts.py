@@ -1,7 +1,7 @@
 """Tests for the Observation and VisualEvidence contracts.
 
 Responsibility: Verify only the Observation and VisualEvidence data contracts.
-Dependencies: dataclasses; datetime; json; mt5_human.contracts.evidence; mt5_human.contracts.observations; pathlib; pytest; zoneinfo
+Dependencies: dataclasses; datetime; json; mt5_human.contracts.evidence; mt5_human.contracts.observations; mt5_human.contracts.time; pathlib; pytest; zoneinfo
 Version: v1.00
 Python: 3.13.17
 Author: hasanzadeh
@@ -17,6 +17,7 @@ import pytest
 
 from mt5_human.contracts.evidence import VisualEvidence
 from mt5_human.contracts.observations import Observation
+from mt5_human.contracts.time import to_display_timezone
 
 
 def test_valid_observation() -> None:
@@ -204,6 +205,15 @@ def test_dst_boundary_timestamps_normalize_without_losing_instant() -> None:
 def test_visual_evidence_default_timestamp_is_utc_aware(tmp_path: Path) -> None:
     evidence = VisualEvidence(image_path=tmp_path / "capture.png")
     assert evidence.timestamp.tzinfo is UTC
+
+
+def test_timestamp_is_converted_only_for_explicit_display_timezone() -> None:
+    naive = datetime(2026, 12, 14, 12, 0)
+    observation = Observation(source="screen", timestamp=naive)
+    display_zone = timezone(timedelta(hours=-5))
+    displayed = to_display_timezone(observation.timestamp, display_zone)
+    assert displayed == datetime(2026, 12, 14, 7, 0, tzinfo=display_zone)
+    assert observation.timestamp == datetime(2026, 12, 14, 12, 0, tzinfo=UTC)
 
 
 def test_visual_evidence_without_recoverable_image_path_is_preserved() -> None:

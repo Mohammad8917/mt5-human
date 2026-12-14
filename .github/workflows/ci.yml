@@ -58,6 +58,7 @@ jobs:
           uv run python -m mypy --version
 
       # -rs is required to expose platform-specific skip reasons.
+      # Keep this output when changing pytest options.
       - name: Run test suite
         run: uv run python -m pytest -q -rs
 

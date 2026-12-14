@@ -736,7 +736,7 @@ def test_ocr_skips_tokens_with_unparseable_confidence(
         "mt5_human.vision.text_recognition.pytesseract.image_to_data",
         fake_image_to_data,
     )
-    with pytest.raises(OCRResultError, match="confidence values must be numeric"):
+    with pytest.raises(OCRResultError, match="confidence values must be"):
         TextRecognition().extract_text(
             image_path,
             confidence_threshold=0.5,

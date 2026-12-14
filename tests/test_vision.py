@@ -17,7 +17,11 @@ from mt5_human.desktop.desktop_state import DesktopState
 from mt5_human.desktop.window_manager import WindowInfo
 from mt5_human.vision.coordinate_mapper import CoordinateMapper
 from mt5_human.vision.image_preprocessor import ImagePreprocessor
-from mt5_human.vision.text_recognition import OCRExecutionError, TextRecognition
+from mt5_human.vision.text_recognition import (
+    OCRExecutionError,
+    OCRInputError,
+    TextRecognition,
+)
 
 
 def _require_tesseract(language: str) -> None:
@@ -86,11 +90,9 @@ def test_ocr_success(tmp_path: Path) -> None:
 
 
 def test_ocr_nonexistent_file(tmp_path: Path) -> None:
-    """A missing image returns a zero-confidence observation."""
-    result = TextRecognition().extract_text(tmp_path / "missing.png")
-
-    assert result.confidence == 0.0
-    assert result.data == {"texts": [], "raw_count": 0}
+    """A missing image is an input failure, not a successful empty OCR result."""
+    with pytest.raises(OCRInputError, match="could not be read or prepared"):
+        TextRecognition().extract_text(tmp_path / "missing.png")
 
 
 def test_ocr_empty_image(tmp_path: Path) -> None:
@@ -248,15 +250,13 @@ def test_ocr_persian_language(tmp_path: Path) -> None:
     assert result.data["texts"]
 
 
-def test_invalid_confidence_threshold_returns_failure(tmp_path: Path) -> None:
-    """An out-of-range confidence threshold is reported as an OCR failure."""
+def test_invalid_confidence_threshold_is_rejected(tmp_path: Path) -> None:
+    """An out-of-range threshold is a configuration error, not an empty result."""
     image_path = tmp_path / "invalid-threshold.png"
     Image.new("RGB", (100, 50), "white").save(image_path)
 
-    result = TextRecognition().extract_text(image_path, confidence_threshold=1.5)
-
-    assert result.confidence == 0.0
-    assert result.data == {"texts": [], "raw_count": 0}
+    with pytest.raises(ValueError, match="confidence_threshold"):
+        TextRecognition().extract_text(image_path, confidence_threshold=1.5)
 
 
 def test_tesseract_path_is_configurable(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -566,18 +566,15 @@ def test_ocr_rejects_invalid_language_configuration(
     tmp_path: Path,
     language: object,
 ) -> None:
-    """Invalid language settings return an empty observation without OCR."""
+    """Invalid language settings are rejected before image processing."""
     image_path = tmp_path / "invalid-language.png"
     Image.new("RGB", (20, 20), "white").save(image_path)
 
-    result = TextRecognition().extract_text(
-        image_path,
-        lang=language,  # type: ignore[arg-type]
-    )
-
-    assert result.source == "ocr:invalid-language.png"
-    assert result.confidence == 0.0
-    assert result.data == {"texts": [], "raw_count": 0}
+    with pytest.raises(ValueError, match="lang must be a non-empty"):
+        TextRecognition().extract_text(
+            image_path,
+            lang=language,  # type: ignore[arg-type]
+        )
 
 
 @pytest.mark.parametrize("raw_confidence", [None, "not-a-number"])

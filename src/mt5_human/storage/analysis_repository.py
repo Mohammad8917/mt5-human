@@ -42,7 +42,10 @@ class AnalysisRepository:
             raise TypeError("report must be an AnalysisReport instance")
 
         if connection is None:
-            with closing(database.get_connection()) as owned_connection, owned_connection:
+            with (
+                closing(database.get_connection()) as owned_connection,
+                owned_connection,
+            ):
                 return self.save(report, connection=owned_connection)
 
         report_json = json.dumps(report.to_dict(), ensure_ascii=False)

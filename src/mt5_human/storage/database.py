@@ -8,8 +8,8 @@ Author: hasanzadeh
 """
 
 import sqlite3
-from contextlib import contextmanager
 from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 DATABASE_PATH = Path("data/database/mt5.db")

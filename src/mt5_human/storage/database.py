@@ -8,7 +8,9 @@ Python: 3.13.17+
 import sqlite3
 from pathlib import Path
 
-DATABASE_PATH = Path("data/database/mt5.db")
+# The tracked data/database/mt5.db is a preserved repository snapshot.
+# Runtime writes must use this ignored, machine-local database instead.
+DATABASE_PATH = Path("data/runtime/mt5.db")
 
 
 def get_connection() -> sqlite3.Connection:

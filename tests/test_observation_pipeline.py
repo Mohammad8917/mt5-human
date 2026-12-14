@@ -242,3 +242,42 @@ def test_pipeline_keeps_ocr_observation_when_window_geometry_is_not_supplied(
 
     assert report.observations[0] == ocr_result
     assert "screen_boxes" not in report.observations[0].data
+
+
+
+def test_pipeline_rolls_back_screenshot_insert_when_repository_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    image_path = tmp_path / "screenshot-failure.png"
+    image_path.write_bytes(b"fake-image-content")
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "screenshot-failure.db")
+    ocr_result = Observation(source="ocr:mt5.png", data={"texts": ["XAUUSD", "M5"]})
+
+    class FakeTextRecognition:
+        def extract_text(
+            self,
+            path: Path,
+            confidence_threshold: float,
+            lang: str,
+        ) -> Observation:
+            return ocr_result
+
+    class InsertThenFailScreenshotRepository(ScreenshotRepository):
+        def save(
+            self,
+            evidence,
+            connection: sqlite3.Connection | None = None,
+        ) -> int:
+            super().save(evidence, connection=connection)
+            raise RuntimeError("synthetic screenshot persistence failure")
+
+    pipeline = ObservationPipeline(
+        text_recognition=FakeTextRecognition(),  # type: ignore[arg-type]
+        screenshot_repository=InsertThenFailScreenshotRepository(),
+    )
+    with pytest.raises(RuntimeError, match="synthetic screenshot persistence failure"):
+        pipeline.process(image_path)
+
+    assert ScreenshotRepository().get_all() == []
+    assert ObservationRepository().get_all() == []
+    assert AnalysisRepository().get_all() == []

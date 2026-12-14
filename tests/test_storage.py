@@ -500,3 +500,28 @@ def test_analysis_repository_enforces_evidence_foreign_key(
 
     with pytest.raises(sqlite3.IntegrityError):
         AnalysisRepository().save(report)
+
+
+
+def test_analysis_report_rejects_evidence_id_without_evidence() -> None:
+    with pytest.raises(ValueError, match="requires attached visual evidence"):
+        AnalysisReport(
+            observations=(),
+            conclusion="Invalid detached reference.",
+            evidence_id=1,
+        )
+
+
+def test_analysis_repository_rejects_json_and_column_evidence_id_mismatch() -> None:
+    payload = {
+        "observations": [],
+        "evidence": None,
+        "evidence_id": 5,
+        "conclusion": "Mismatched reference.",
+        "timestamp": "2026-12-14T10:00:00",
+    }
+    with pytest.raises(ValueError, match="does not match report JSON"):
+        AnalysisRepository._json_to_report(
+            json.dumps(payload),
+            stored_evidence_id=4,
+        )

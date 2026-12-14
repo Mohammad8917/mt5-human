@@ -323,20 +323,18 @@ def test_pipeline_rolls_back_all_records_after_repository_failure(
             super().save(report, connection=connection)
             raise RuntimeError("synthetic analysis persistence failure")
 
-    kwargs = (
-        {"observation_repository": InsertThenFailObservationRepository()}
-        if failure_stage == "observation"
-        else {"analysis_repository": InsertThenFailAnalysisRepository()}
-    )
-    pipeline = ObservationPipeline(
-        text_recognition=FakeTextRecognition(),  # type: ignore[arg-type]
-        **kwargs,
-    )
-    expected_error = (
-        "synthetic observation persistence failure"
-        if failure_stage == "observation"
-        else "synthetic analysis persistence failure"
-    )
+    if failure_stage == "observation":
+        pipeline = ObservationPipeline(
+            text_recognition=FakeTextRecognition(),  # type: ignore[arg-type]
+            observation_repository=InsertThenFailObservationRepository(),
+        )
+        expected_error = "synthetic observation persistence failure"
+    else:
+        pipeline = ObservationPipeline(
+            text_recognition=FakeTextRecognition(),  # type: ignore[arg-type]
+            analysis_repository=InsertThenFailAnalysisRepository(),
+        )
+        expected_error = "synthetic analysis persistence failure"
     with pytest.raises(RuntimeError, match=expected_error):
         pipeline.process(image_path)
 
@@ -365,6 +363,39 @@ def test_pipeline_does_not_persist_when_ocr_fails(
         text_recognition=FailingTextRecognition()  # type: ignore[arg-type]
     )
     with pytest.raises(RuntimeError, match="synthetic OCR failure"):
+        pipeline.process(image_path)
+
+    assert ScreenshotRepository().get_all() == []
+    assert ObservationRepository().get_all() == []
+    assert AnalysisRepository().get_all() == []
+
+def test_pipeline_does_not_persist_when_chart_reader_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    image_path = tmp_path / "chart-reader-failure.png"
+    image_path.write_bytes(b"fake-image-content")
+    monkeypatch.setattr(
+        database, "DATABASE_PATH", tmp_path / "chart-reader-failure.db"
+    )
+
+    class FakeTextRecognition:
+        def extract_text(
+            self,
+            path: Path,
+            confidence_threshold: float,
+            lang: str,
+        ) -> Observation:
+            return Observation(source="ocr:mt5.png", data={"texts": ["XAUUSD", "M5"]})
+
+    class FailingChartReader:
+        def read_chart(self, observation: Observation) -> Observation:
+            raise RuntimeError("synthetic chart reader failure")
+
+    pipeline = ObservationPipeline(
+        text_recognition=FakeTextRecognition(),  # type: ignore[arg-type]
+        chart_reader=FailingChartReader(),  # type: ignore[arg-type]
+    )
+    with pytest.raises(RuntimeError, match="synthetic chart reader failure"):
         pipeline.process(image_path)
 
     assert ScreenshotRepository().get_all() == []

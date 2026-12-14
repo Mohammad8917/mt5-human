@@ -31,29 +31,43 @@ class ObservationRepository:
             """
         )
 
-    def save(self, obs: Observation) -> int:
-        """Persist an observation and return its generated database ID."""
+    def save(
+        self,
+        obs: Observation,
+        connection: sqlite3.Connection | None = None,
+    ) -> int:
+        """Persist an observation, optionally inside a caller-owned transaction."""
         if not isinstance(obs, Observation):
             raise TypeError("obs must be an Observation instance")
-
         data_json = json.dumps(obs.data, ensure_ascii=False)
-        with closing(database.get_connection()) as connection, connection:
-            self._ensure_table(connection)
-            cursor = connection.execute(
-                """
-                INSERT INTO observations (
-                    source, timestamp, confidence, data
-                ) VALUES (?, ?, ?, ?)
-                """,
-                (
-                    obs.source,
-                    obs.timestamp.isoformat(),
-                    obs.confidence,
-                    data_json,
-                ),
-            )
-            observation_id = cursor.lastrowid
+        if connection is not None:
+            return self._save_with_connection(obs, data_json, connection)
+        with closing(database.get_connection()) as owned_connection:
+            with owned_connection:
+                return self._save_with_connection(obs, data_json, owned_connection)
 
+    def _save_with_connection(
+        self,
+        obs: Observation,
+        data_json: str,
+        connection: sqlite3.Connection,
+    ) -> int:
+        """Insert using the supplied connection without committing it."""
+        self._ensure_table(connection)
+        cursor = connection.execute(
+            """
+            INSERT INTO observations (
+                source, timestamp, confidence, data
+            ) VALUES (?, ?, ?, ?)
+            """,
+            (
+                obs.source,
+                obs.timestamp.isoformat(),
+                obs.confidence,
+                data_json,
+            ),
+        )
+        observation_id = cursor.lastrowid
         if observation_id is None:
             raise RuntimeError("SQLite did not return an observation ID")
         return int(observation_id)

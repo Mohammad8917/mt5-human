@@ -5,6 +5,7 @@ Version: v1.00
 Python: 3.13.17+
 """
 
+import json
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
@@ -380,3 +381,122 @@ def test_repository_get_by_id_rejects_non_positive_ids(invalid_id: int) -> None:
     for repository, parameter_name in repositories:
         with pytest.raises(ValueError, match=parameter_name):
             repository.get_by_id(invalid_id)
+
+
+
+def test_analysis_report_round_trip_preserves_evidence_id(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "evidence-link.db")
+    screenshot_repository = ScreenshotRepository()
+    evidence = VisualEvidence(
+        image_path=Path("chart.png"),
+        timestamp=datetime(2026, 12, 14, 10, 0, tzinfo=UTC),
+        integrity_hash="sha256:evidence-link",
+    )
+    evidence_id = screenshot_repository.save(evidence)
+    report = AnalysisReport(
+        observations=(Observation(source="ocr", data={"symbol": "XAUUSD"}),),
+        conclusion="Human review required.",
+        evidence=evidence,
+        evidence_id=evidence_id,
+    )
+
+    report_id = AnalysisRepository().save(report)
+    restored = AnalysisRepository().get_by_id(report_id)
+
+    assert restored == report
+    assert restored is not None
+    assert restored.evidence_id == evidence_id
+    assert screenshot_repository.get_by_id(restored.evidence_id) == evidence
+
+
+def test_analysis_repository_migrates_legacy_table_and_payload(
+    tmp_path, monkeypatch
+) -> None:
+    database_path = tmp_path / "legacy-analysis.db"
+    monkeypatch.setattr(database, "DATABASE_PATH", database_path)
+    with sqlite3.connect(database_path) as connection:
+        connection.execute(
+            """
+            CREATE TABLE analysis_reports (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                report_json TEXT NOT NULL
+            )
+            """
+        )
+        legacy_payload = {
+            "observations": [],
+            "evidence": None,
+            "conclusion": "Legacy report.",
+            "timestamp": "2026-12-13T10:00:00",
+        }
+        connection.execute(
+            "INSERT INTO analysis_reports (report_json) VALUES (?)",
+            (json.dumps(legacy_payload),),
+        )
+
+    restored = AnalysisRepository().get_by_id(1)
+    assert restored is not None
+    assert restored.evidence_id is None
+    assert restored.conclusion == "Legacy report."
+    with sqlite3.connect(database_path) as connection:
+        columns = {
+            row[1]
+            for row in connection.execute(
+                "PRAGMA table_info(analysis_reports)"
+            ).fetchall()
+        }
+    assert "evidence_id" in columns
+
+
+@pytest.mark.parametrize("invalid_id", [True, False, "1", 1.5])
+def test_analysis_report_rejects_non_integer_evidence_id(invalid_id) -> None:
+    with pytest.raises(TypeError, match="evidence_id"):
+        AnalysisReport(
+            observations=(),
+            conclusion="Invalid reference.",
+            evidence=VisualEvidence(
+                image_path=Path("chart.png"),
+                timestamp=datetime(2026, 12, 14, tzinfo=UTC),
+            ),
+            evidence_id=invalid_id,  # type: ignore[arg-type]
+        )
+
+
+@pytest.mark.parametrize("invalid_id", [0, -1])
+def test_analysis_report_rejects_non_positive_evidence_id(invalid_id: int) -> None:
+    with pytest.raises(ValueError, match="evidence_id"):
+        AnalysisReport(
+            observations=(),
+            conclusion="Invalid reference.",
+            evidence=VisualEvidence(
+                image_path=Path("chart.png"),
+                timestamp=datetime(2026, 12, 14, tzinfo=UTC),
+            ),
+            evidence_id=invalid_id,
+        )
+
+
+def test_analysis_repository_enforces_evidence_foreign_key(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "foreign-key.db")
+    ScreenshotRepository().save(
+        VisualEvidence(
+            image_path=Path("existing.png"),
+            timestamp=datetime(2026, 12, 14, tzinfo=UTC),
+        )
+    )
+    report = AnalysisReport(
+        observations=(),
+        conclusion="Evidence reference must exist.",
+        evidence=VisualEvidence(
+            image_path=Path("missing.png"),
+            timestamp=datetime(2026, 12, 14, tzinfo=UTC),
+        ),
+        evidence_id=999,
+    )
+
+    with pytest.raises(sqlite3.IntegrityError):
+        AnalysisRepository().save(report)

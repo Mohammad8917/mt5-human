@@ -12,6 +12,7 @@ import pytest
 from mt5_human.contracts.observations import Observation
 from mt5_human.core.observation_pipeline import ObservationPipeline
 from mt5_human.desktop.window_manager import WindowInfo
+from mt5_human.intelligence.reasoning.analysis_report import AnalysisReport
 from mt5_human.storage import database
 from mt5_human.storage.analysis_repository import AnalysisRepository
 from mt5_human.storage.observation_repository import ObservationRepository

@@ -1,7 +1,7 @@
 """Process one captured MT5 image into persisted visual observations and evidence.
 
 Responsibility: Orchestrate OCR, chart-label extraction, evidence creation, and persistence.
-Dependencies: datetime; hashlib; mt5_human.charts.chart_reader; mt5_human.contracts.evidence; mt5_human.contracts.observations; mt5_human.desktop.window_manager; mt5_human.intelligence.reasoning.analysis_report; mt5_human.storage.analysis_repository; mt5_human.storage.observation_repository; mt5_human.storage.screenshot_repository; mt5_human.vision.coordinate_mapper; mt5_human.vision.text_recognition; pathlib
+Dependencies: datetime; hashlib; mt5_human.charts.chart_reader; mt5_human.contracts.evidence; mt5_human.contracts.observations; mt5_human.desktop.window_manager; mt5_human.intelligence.reasoning.analysis_report; mt5_human.storage.analysis_repository; mt5_human.storage.observation_repository; mt5_human.storage.screenshot_repository; mt5_human.vision.coordinate_mapper; mt5_human.vision.text_recognition; pathlib; mt5_human.storage.database
 Version: v1.00
 Python: 3.13.17
 Author: hasanzadeh
@@ -16,6 +16,7 @@ from mt5_human.contracts.evidence import VisualEvidence
 from mt5_human.contracts.observations import Observation
 from mt5_human.desktop.window_manager import WindowInfo
 from mt5_human.intelligence.reasoning.analysis_report import AnalysisReport
+from mt5_human.storage import database
 from mt5_human.storage.analysis_repository import AnalysisRepository
 from mt5_human.storage.observation_repository import ObservationRepository
 from mt5_human.storage.screenshot_repository import ScreenshotRepository
@@ -188,7 +189,7 @@ class ObservationPipeline:
         image_path: Path,
         window_info: WindowInfo | None = None,
     ) -> AnalysisReport:
-        """Process and persist one image, optionally mapping OCR boxes to screen space."""
+        """Process one image and persist its complete record set atomically."""
         path = Path(image_path)
         if not path.is_file():
             raise FileNotFoundError(path)
@@ -198,8 +199,6 @@ class ObservationPipeline:
             timestamp=datetime.now(UTC),
             integrity_hash=self._sha256(path),
         )
-        self._screenshot_repository.save(evidence)
-
         ocr_observation = self._text_recognition.extract_text(
             path,
             confidence_threshold=self._confidence_threshold,
@@ -212,13 +211,31 @@ class ObservationPipeline:
             )
         chart_observation = self._chart_reader.read_chart(ocr_observation)
 
-        self._observation_repository.save(ocr_observation)
-        self._observation_repository.save(chart_observation)
+        # The pipeline is the transaction coordinator. Every repository write
+        # below receives the same connection and must not commit independently.
+        with database.transaction() as connection:
+            evidence_id = self._screenshot_repository.save(
+                evidence,
+                connection=connection,
+            )
+            self._observation_repository.save(
+                ocr_observation,
+                connection=connection,
+            )
+            self._observation_repository.save(
+                chart_observation,
+                connection=connection,
+            )
 
-        report = AnalysisReport(
-            observations=(ocr_observation, chart_observation),
-            evidence=evidence,
-            conclusion=self._conclusion(chart_observation),
-        )
-        self._analysis_repository.save(report)
+            report = AnalysisReport(
+                observations=(ocr_observation, chart_observation),
+                evidence=evidence,
+                evidence_id=evidence_id,
+                conclusion=self._conclusion(chart_observation),
+            )
+            self._analysis_repository.save(
+                report,
+                connection=connection,
+            )
+
         return report

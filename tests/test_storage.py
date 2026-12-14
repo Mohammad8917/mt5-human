@@ -313,7 +313,7 @@ def test_screenshot_repository_rejects_missing_insert_id(monkeypatch) -> None:
             cursor.fetchall.return_value = [(0, "image_path", "TEXT", 0, None, 0)]
         elif "SELECT id, timestamp FROM screenshot_evidence" in statement:
             cursor.fetchall.return_value = []
-        elif statement.startswith("INSERT INTO screenshot_evidence"):
+        elif statement.lstrip().startswith("INSERT INTO screenshot_evidence"):
             cursor.lastrowid = None
         return cursor
 
@@ -342,7 +342,7 @@ def test_analysis_repository_rejects_missing_insert_id(monkeypatch) -> None:
             cursor.fetchall.return_value = [(0, "image_path", "TEXT", 0, None, 0)]
         elif "SELECT id, timestamp FROM screenshot_evidence" in statement:
             cursor.fetchall.return_value = []
-        elif statement.startswith("INSERT INTO analysis_reports"):
+        elif statement.lstrip().startswith("INSERT INTO analysis_reports"):
             cursor.lastrowid = None
         return cursor
 

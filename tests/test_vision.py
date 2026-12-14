@@ -343,7 +343,7 @@ def test_ocr_reports_unavailable_engine(tmp_path: Path, monkeypatch) -> None:
     from pytesseract.pytesseract import TesseractNotFoundError
     monkeypatch.setattr(
         "mt5_human.vision.text_recognition.pytesseract.image_to_data",
-        lambda *args, **kwargs: (_ for _ in ()).throw(TesseractNotFoundError("missing")),
+        lambda *args, **kwargs: (_ for _ in ()).throw(TesseractNotFoundError()),
     )
     with pytest.raises(OCREngineUnavailableError):
         TextRecognition().extract_text(image_path)

@@ -1,7 +1,7 @@
 """SQLite repository for analysis reports and relational screenshot evidence.
 
 Responsibility: Persist immutable reports with validated foreign-key evidence links.
-Dependencies: datetime; json; pathlib; sqlite3; typing; mt5_human.contracts.evidence; mt5_human.contracts.observations; mt5_human.contracts.time; mt5_human.intelligence.reasoning.analysis_report; mt5_human.storage.database; mt5_human.storage.screenshot_repository
+Dependencies: datetime; json; sqlite3; typing; mt5_human.contracts.evidence; mt5_human.contracts.observations; mt5_human.contracts.time; mt5_human.intelligence.reasoning.analysis_report; mt5_human.storage.database; mt5_human.storage.screenshot_repository
 Version: v1.00
 Python: 3.13.17
 Author: hasanzadeh

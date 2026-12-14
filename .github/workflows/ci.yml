@@ -67,6 +67,7 @@ jobs:
       # Tests assert the typed configuration and result errors explicitly.
       # Final acceptance covers all integrated code and migration contracts.
       # New pathless evidence is rejected outside legacy migration.
+      # Module headers are checked on the exact integrated Python 3.13.17 tree.
       # Keep UTC assertions synchronized with all legacy report serialization tests.
       - name: Run test suite
         run: uv run python -m pytest -q -rs

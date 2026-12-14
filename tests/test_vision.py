@@ -19,7 +19,14 @@ from mt5_human.desktop.desktop_state import DesktopState
 from mt5_human.desktop.window_manager import WindowInfo
 from mt5_human.vision.coordinate_mapper import CoordinateMapper
 from mt5_human.vision.image_preprocessor import ImagePreprocessor
-from mt5_human.vision.text_recognition import OCRExecutionError, TextRecognition
+from mt5_human.vision.text_recognition import (
+    OCRConfigurationError,
+    OCRExecutionError,
+    OCRInputError,
+    OCREngineUnavailableError,
+    OCRResultError,
+    TextRecognition,
+)
 
 
 def _require_tesseract(language: str) -> None:
@@ -608,7 +615,7 @@ def test_ocr_engine_failure_is_not_reported_as_empty_success(
         fail_ocr,
     )
 
-    with pytest.raises(OCRExecutionError, match="OCR engine could not process"):
+    with pytest.raises(OCREngineUnavailableError, match="Tesseract executable is not available"):
         TextRecognition().extract_text(image_path, lang="eng")
 
 

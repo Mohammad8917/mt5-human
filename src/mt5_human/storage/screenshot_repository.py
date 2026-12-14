@@ -32,29 +32,35 @@ class ScreenshotRepository:
             """
         )
 
-    def save(self, evidence: VisualEvidence) -> int:
-        """Persist screenshot metadata and return its generated database ID."""
+    def save(
+        self,
+        evidence: VisualEvidence,
+        connection: sqlite3.Connection | None = None,
+    ) -> int:
+        """Persist evidence metadata; use a caller transaction when supplied."""
         if not isinstance(evidence, VisualEvidence):
             raise TypeError("evidence must be a VisualEvidence instance")
 
-        region_json = json.dumps(evidence.region)
-        with closing(database.get_connection()) as connection, connection:
-            self._ensure_table(connection)
-            cursor = connection.execute(
-                """
-                INSERT INTO screenshot_evidence (
-                    image_path, timestamp, region, integrity_hash
-                ) VALUES (?, ?, ?, ?)
-                """,
-                (
-                    str(evidence.image_path),
-                    evidence.timestamp.isoformat(),
-                    region_json,
-                    evidence.integrity_hash,
-                ),
-            )
-            evidence_id = cursor.lastrowid
+        if connection is None:
+            with closing(database.get_connection()) as owned_connection, owned_connection:
+                return self.save(evidence, connection=owned_connection)
 
+        region_json = json.dumps(evidence.region)
+        self._ensure_table(connection)
+        cursor = connection.execute(
+            """
+            INSERT INTO screenshot_evidence (
+                image_path, timestamp, region, integrity_hash
+            ) VALUES (?, ?, ?, ?)
+            """,
+            (
+                str(evidence.image_path),
+                evidence.timestamp.isoformat(),
+                region_json,
+                evidence.integrity_hash,
+            ),
+        )
+        evidence_id = cursor.lastrowid
         if evidence_id is None:
             raise RuntimeError("SQLite did not return a screenshot evidence ID")
         return int(evidence_id)

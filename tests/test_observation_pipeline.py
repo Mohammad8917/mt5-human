@@ -5,12 +5,15 @@ Version: v1.00
 Python: 3.13.17+
 """
 
+import sqlite3
 from pathlib import Path
 
 import pytest
 
+from mt5_human.contracts.evidence import VisualEvidence
 from mt5_human.contracts.observations import Observation
 from mt5_human.core.observation_pipeline import ObservationPipeline
+from mt5_human.intelligence.reasoning.analysis_report import AnalysisReport
 from mt5_human.desktop.window_manager import WindowInfo
 from mt5_human.storage import database
 from mt5_human.storage.analysis_repository import AnalysisRepository
@@ -273,8 +276,8 @@ def test_pipeline_rolls_back_every_record_when_persistence_stage_fails(
 
         def fail_after_screenshot_insert(
             self: ScreenshotRepository,
-            evidence,
-            connection=None,
+            evidence: VisualEvidence,
+            connection: sqlite3.Connection | None = None,
         ) -> int:
             original_save(self, evidence, connection=connection)
             raise RuntimeError("injected screenshot persistence failure")
@@ -290,8 +293,8 @@ def test_pipeline_rolls_back_every_record_when_persistence_stage_fails(
 
         def fail_after_observation_insert(
             self: ObservationRepository,
-            observation,
-            connection=None,
+            observation: Observation,
+            connection: sqlite3.Connection | None = None,
         ) -> int:
             original_save(self, observation, connection=connection)
             raise RuntimeError("injected observation persistence failure")
@@ -307,8 +310,8 @@ def test_pipeline_rolls_back_every_record_when_persistence_stage_fails(
 
         def fail_after_analysis_insert(
             self: AnalysisRepository,
-            report,
-            connection=None,
+            report: AnalysisReport,
+            connection: sqlite3.Connection | None = None,
         ) -> int:
             original_save(self, report, connection=connection)
             raise RuntimeError("injected analysis persistence failure")
@@ -324,6 +327,36 @@ def test_pipeline_rolls_back_every_record_when_persistence_stage_fails(
     )
 
     with pytest.raises(RuntimeError, match="injected .* persistence failure"):
+        pipeline.process(image_path)
+
+    assert ScreenshotRepository().get_all() == []
+    assert ObservationRepository().get_all() == []
+    assert AnalysisRepository().get_all() == []
+
+
+
+def test_pipeline_does_not_persist_when_ocr_fails(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    image_path = tmp_path / "mt5.png"
+    image_path.write_bytes(b"fake-image-content")
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "ocr-failure.db")
+
+    class FailingTextRecognition:
+        def extract_text(
+            self,
+            path: Path,
+            confidence_threshold: float,
+            lang: str,
+        ) -> Observation:
+            raise RuntimeError("injected OCR failure")
+
+    pipeline = ObservationPipeline(
+        text_recognition=FailingTextRecognition()  # type: ignore[arg-type]
+    )
+
+    with pytest.raises(RuntimeError, match="injected OCR failure"):
         pipeline.process(image_path)
 
     assert ScreenshotRepository().get_all() == []

@@ -3,7 +3,8 @@
 Responsibility: Define the immutable VisualEvidence data structure.
 Dependencies: datetime; pathlib; mt5_human.contracts.time
 Version: v1.00
-Python: 3.13.17+
+Python: 3.13.17
+Author: hasanzadeh
 """
 
 from dataclasses import dataclass, field

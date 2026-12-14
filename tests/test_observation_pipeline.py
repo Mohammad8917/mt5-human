@@ -1,12 +1,13 @@
 """Integration tests for the visual observation pipeline.
 
 Responsibility: Verify captured-image processing and persistence across components.
-Dependencies: mt5_human.contracts.observations; mt5_human.core.observation_pipeline; mt5_human.desktop.window_manager; mt5_human.storage; mt5_human.storage.analysis_repository; mt5_human.storage.observation_repository; mt5_human.storage.screenshot_repository; pathlib; pytest
+Dependencies: mt5_human.contracts.observations; mt5_human.core.observation_pipeline; mt5_human.desktop.window_manager; mt5_human.storage; mt5_human.storage.analysis_repository; mt5_human.storage.observation_repository; mt5_human.storage.screenshot_repository; pathlib; pytest; sqlite3
 Version: v1.00
 Python: 3.13.17
 Author: hasanzadeh
 """
 
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -55,6 +56,7 @@ def test_pipeline_processes_and_persists_image_end_to_end(
     assert report.evidence.image_path == image_path
     assert report.evidence.integrity_hash is not None
     assert report.evidence.integrity_hash.startswith("sha256:")
+    assert report.evidence_id is not None
     assert "no trading recommendation" in report.conclusion
 
     stored_observations = ObservationRepository().get_all()
@@ -63,6 +65,134 @@ def test_pipeline_processes_and_persists_image_end_to_end(
     assert stored_observations == list(report.observations)
     assert stored_evidence == [report.evidence]
     assert stored_reports == [report]
+
+
+
+@pytest.mark.parametrize(
+    "failure_stage",
+    ["screenshot", "observation_first", "observation_second", "report"],
+)
+def test_pipeline_rolls_back_every_persisted_record_after_stage_failure(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    failure_stage: str,
+) -> None:
+    image_path = tmp_path / "rollback.png"
+    image_path.write_bytes(b"fake-image-content")
+    database_path = tmp_path / "rollback.db"
+    monkeypatch.setattr(database, "DATABASE_PATH", database_path)
+
+    # Initialize the schema before injecting a failure so independent reads can
+    # verify all three persisted tables after the transaction has rolled back.
+    ObservationRepository().get_all()
+    ScreenshotRepository().get_all()
+    AnalysisRepository().get_all()
+
+    ocr_result = Observation(source="ocr:rollback.png", data={"texts": ["XAUUSD"]})
+
+    class FakeTextRecognition:
+        def extract_text(self, path: Path, confidence_threshold: float, lang: str) -> Observation:
+            return ocr_result
+
+    class FailingScreenshotRepository(ScreenshotRepository):
+        def save(self, evidence, *, connection=None) -> int:
+            record_id = super().save(evidence, connection=connection)
+            if failure_stage == "screenshot":
+                raise RuntimeError("injected screenshot failure")
+            return record_id
+
+    class FailingObservationRepository(ObservationRepository):
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def save(self, obs, *, connection=None) -> int:
+            record_id = super().save(obs, connection=connection)
+            self.calls += 1
+            if failure_stage == "observation_first" and self.calls == 1:
+                raise RuntimeError("injected first observation failure")
+            if failure_stage == "observation_second" and self.calls == 2:
+                raise RuntimeError("injected second observation failure")
+            return record_id
+
+    class FailingAnalysisRepository(AnalysisRepository):
+        def save(self, report, *, connection=None) -> int:
+            record_id = super().save(report, connection=connection)
+            if failure_stage == "report":
+                raise RuntimeError("injected report failure")
+            return record_id
+
+    pipeline = ObservationPipeline(
+        text_recognition=FakeTextRecognition(),  # type: ignore[arg-type]
+        screenshot_repository=FailingScreenshotRepository(),
+        observation_repository=FailingObservationRepository(),
+        analysis_repository=FailingAnalysisRepository(),
+    )
+    with pytest.raises(RuntimeError, match="injected"):
+        pipeline.process(image_path)
+
+    with sqlite3.connect(database_path) as independent:
+        counts = {
+            table: independent.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in ("screenshot_evidence", "observations", "analysis_reports")
+        }
+    assert counts == {
+        "screenshot_evidence": 0,
+        "observations": 0,
+        "analysis_reports": 0,
+    }
+
+
+def test_pipeline_rolls_back_all_tables_when_commit_fails(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    image_path = tmp_path / "commit-failure.png"
+    image_path.write_bytes(b"fake-image-content")
+    database_path = tmp_path / "commit-failure.db"
+    monkeypatch.setattr(database, "DATABASE_PATH", database_path)
+    ObservationRepository().get_all()
+    ScreenshotRepository().get_all()
+    AnalysisRepository().get_all()
+
+    ocr_result = Observation(source="ocr:commit-failure.png", data={"texts": ["XAUUSD"]})
+
+    class FakeTextRecognition:
+        def extract_text(self, path: Path, confidence_threshold: float, lang: str) -> Observation:
+            return ocr_result
+
+    real_get_connection = database.get_connection
+
+    class CommitFailingConnection:
+        def __init__(self, connection: sqlite3.Connection) -> None:
+            self._connection = connection
+
+        def __getattr__(self, name: str):
+            return getattr(self._connection, name)
+
+        def commit(self) -> None:
+            raise sqlite3.OperationalError("injected commit failure")
+
+        def rollback(self) -> None:
+            self._connection.rollback()
+
+        def close(self) -> None:
+            self._connection.close()
+
+    monkeypatch.setattr(
+        database,
+        "get_connection",
+        lambda: CommitFailingConnection(real_get_connection()),  # type: ignore[arg-type]
+    )
+    pipeline = ObservationPipeline(text_recognition=FakeTextRecognition())  # type: ignore[arg-type]
+    with pytest.raises(database.TransactionCommitError, match="could not commit"):
+        pipeline.process(image_path)
+
+    with sqlite3.connect(database_path) as independent:
+        counts = [
+            independent.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in ("screenshot_evidence", "observations", "analysis_reports")
+        ]
+    assert counts == [0, 0, 0]
 
 
 def test_pipeline_rejects_missing_image(tmp_path: Path) -> None:

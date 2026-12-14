@@ -1,12 +1,13 @@
 """Tests for SQLite storage components.
 
 Responsibility: Verify SQLite connections and evidence repository behavior.
-Dependencies: datetime; mt5_human.contracts.evidence; mt5_human.contracts.observations; mt5_human.intelligence.reasoning.analysis_report; mt5_human.storage; mt5_human.storage.analysis_repository; mt5_human.storage.observation_repository; mt5_human.storage.screenshot_repository; pathlib; pytest; sqlite3; unittest.mock; dataclasses
+Dependencies: datetime; mt5_human.contracts.evidence; mt5_human.contracts.observations; mt5_human.intelligence.reasoning.analysis_report; mt5_human.storage; mt5_human.storage.analysis_repository; mt5_human.storage.observation_repository; mt5_human.storage.screenshot_repository; pathlib; pytest; sqlite3; unittest.mock; json; dataclasses
 Version: v1.00
 Python: 3.13.17
 Author: hasanzadeh
 """
 
+import json
 import sqlite3
 from dataclasses import FrozenInstanceError
 from datetime import UTC, datetime
@@ -208,6 +209,13 @@ def test_save_analysis_report(tmp_path, monkeypatch) -> None:
 def test_get_analysis_report_by_id(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "analysis.db")
     repository = AnalysisRepository()
+    evidence = VisualEvidence(
+        image_path=Path("data/screenshots/chart.png"),
+        timestamp=datetime(2026, 12, 12, 10, 31, tzinfo=UTC),
+        region=(10, 20, 800, 600),
+        integrity_hash="sha256:analysis-evidence",
+    )
+    evidence_id = ScreenshotRepository().save(evidence)
     report = AnalysisReport(
         observations=(
             Observation(
@@ -218,18 +226,17 @@ def test_get_analysis_report_by_id(tmp_path, monkeypatch) -> None:
             ),
         ),
         conclusion="ساختار بازار صعودی است",
-        evidence=VisualEvidence(
-            image_path=Path("data/screenshots/chart.png"),
-            timestamp=datetime(2026, 12, 12, 10, 31, tzinfo=UTC),
-            region=(10, 20, 800, 600),
-            integrity_hash="sha256:analysis-evidence",
-        ),
+        evidence=evidence,
         timestamp=datetime(2026, 12, 12, 10, 32, tzinfo=UTC),
+        evidence_id=evidence_id,
     )
 
     report_id = repository.save(report)
+    restored = AnalysisRepository().get_by_id(report_id)
 
-    assert repository.get_by_id(report_id) == report
+    assert restored == report
+    assert restored is not None
+    assert restored.evidence_id == evidence_id
 
 
 def test_get_nonexistent_analysis_report(tmp_path, monkeypatch) -> None:
@@ -313,14 +320,26 @@ def test_screenshot_repository_rejects_missing_insert_id(monkeypatch) -> None:
 
 def test_analysis_repository_rejects_missing_insert_id(monkeypatch) -> None:
     connection = MagicMock()
-    connection.__enter__.return_value = connection
-    connection.execute.return_value.lastrowid = None
+    connection.in_transaction = True
+
+    def execute(statement: str, *parameters: object) -> MagicMock:
+        del parameters
+        cursor = MagicMock()
+        if statement == "PRAGMA foreign_keys":
+            cursor.fetchone.return_value = (1,)
+        elif "FROM sqlite_master" in statement:
+            cursor.fetchone.return_value = None
+        elif "SELECT id, timestamp FROM screenshot_evidence" in statement:
+            cursor.fetchall.return_value = []
+        elif statement.startswith("INSERT INTO analysis_reports"):
+            cursor.lastrowid = None
+        return cursor
+
+    connection.execute.side_effect = execute
     monkeypatch.setattr(database, "get_connection", lambda: connection)
 
     repository = AnalysisRepository()
     report = AnalysisReport(observations=(), conclusion="No data")
-
-    import pytest
 
     with pytest.raises(RuntimeError, match="analysis report ID"):
         repository.save(report)
@@ -386,6 +405,179 @@ def test_repository_get_by_id_rejects_non_positive_ids(invalid_id: int) -> None:
             repository.get_by_id(invalid_id)
 
 
+
+
+
+def test_get_connection_enables_foreign_keys(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "foreign-keys.db")
+    connection = database.get_connection()
+    try:
+        assert connection.execute("PRAGMA foreign_keys").fetchone() == (1,)
+    finally:
+        connection.close()
+
+
+def test_analysis_report_rejects_missing_evidence_id(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "missing-evidence.db")
+    report = AnalysisReport(
+        observations=(),
+        conclusion="missing evidence",
+        evidence_id=999,
+    )
+    with pytest.raises(ValueError, match="does not exist"):
+        AnalysisRepository().save(report)
+
+
+def test_legacy_analysis_report_migrates_embedded_evidence_and_ids(
+    tmp_path, monkeypatch
+) -> None:
+    path = tmp_path / "legacy-analysis.db"
+    monkeypatch.setattr(database, "DATABASE_PATH", path)
+    payload = {
+        "observations": [{
+            "source": "ocr",
+            "timestamp": "2026-12-14T12:00:00",
+            "confidence": 0.9,
+            "data": {"symbol": "XAUUSD"},
+        }],
+        "evidence": {
+            "image_path": "data/screenshots/legacy.png",
+            "timestamp": "2026-12-14T12:01:00",
+            "region": [1, 2, 300, 200],
+            "integrity_hash": "sha256:legacy",
+        },
+        "conclusion": "legacy report",
+        "timestamp": "2026-12-14T12:02:00",
+    }
+    with sqlite3.connect(path) as legacy:
+        legacy.execute(
+            "CREATE TABLE analysis_reports (id INTEGER PRIMARY KEY, report_json TEXT NOT NULL)"
+        )
+        legacy.execute(
+            "INSERT INTO analysis_reports (id, report_json) VALUES (?, ?)",
+            (41, json.dumps(payload)),
+        )
+
+    restored = AnalysisRepository().get_by_id(41)
+    assert restored is not None
+    assert restored.evidence_id is not None
+    assert restored.evidence is not None
+    assert restored.evidence.image_path == Path("data/screenshots/legacy.png")
+    assert restored.timestamp.tzinfo is UTC
+    assert restored.observations[0].timestamp.tzinfo is UTC
+
+    with database.get_connection() as migrated:
+        relational_id = migrated.execute(
+            "SELECT evidence_id FROM analysis_reports WHERE id = 41"
+        ).fetchone()[0]
+        stored_json = json.loads(
+            migrated.execute(
+                "SELECT report_json FROM analysis_reports WHERE id = 41"
+            ).fetchone()[0]
+        )
+        assert relational_id == restored.evidence_id
+        assert stored_json["evidence_id"] == relational_id
+        assert migrated.execute("PRAGMA foreign_key_list(analysis_reports)").fetchall()
+        assert migrated.execute("PRAGMA foreign_key_check").fetchall() == []
+
+
+def test_analysis_report_without_evidence_is_explicitly_allowed(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "report-without-evidence.db")
+    report = AnalysisReport(observations=(), conclusion="no evidence")
+    report_id = AnalysisRepository().save(report)
+    restored = AnalysisRepository().get_by_id(report_id)
+    assert restored == report
+    assert restored is not None
+    assert restored.evidence_id is None
+    assert restored.evidence is None
+
+
+
+def test_analysis_evidence_foreign_key_restricts_orphaning(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "evidence-fk.db")
+    evidence = VisualEvidence(image_path=Path("capture.png"))
+    evidence_id = ScreenshotRepository().save(evidence)
+    report = AnalysisReport(
+        observations=(),
+        conclusion="linked",
+        evidence=evidence,
+        evidence_id=evidence_id,
+    )
+    AnalysisRepository().save(report)
+    connection = database.get_connection()
+    try:
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute(
+                "DELETE FROM screenshot_evidence WHERE id = ?",
+                (evidence_id,),
+            )
+    finally:
+        connection.close()
+
+
+def test_transaction_reports_rollback_failure_and_closes_connection(
+    tmp_path, monkeypatch
+) -> None:
+    database_path = tmp_path / "rollback-failure.db"
+    monkeypatch.setattr(database, "DATABASE_PATH", database_path)
+    with database.transaction() as connection:
+        connection.execute("CREATE TABLE transaction_probe (value INTEGER)")
+    real_get_connection = database.get_connection
+
+    class RollbackFailingConnection:
+        def __init__(self, connection: sqlite3.Connection) -> None:
+            self._connection = connection
+
+        def __getattr__(self, name: str):
+            return getattr(self._connection, name)
+
+        def rollback(self) -> None:
+            raise sqlite3.OperationalError("injected rollback failure")
+
+        def close(self) -> None:
+            self._connection.close()
+
+    monkeypatch.setattr(
+        database,
+        "get_connection",
+        lambda: RollbackFailingConnection(real_get_connection()),  # type: ignore[arg-type]
+    )
+    with pytest.raises(database.TransactionRollbackError, match="rollback also failed"):
+        with database.transaction() as connection:
+            connection.execute("INSERT INTO transaction_probe VALUES (1)")
+            raise RuntimeError("injected operation failure")
+
+    with sqlite3.connect(database_path) as independent:
+        assert independent.execute(
+            "SELECT COUNT(*) FROM transaction_probe"
+        ).fetchone() == (0,)
+
+
+def test_existing_naive_observation_timestamp_is_migrated_to_utc(
+    tmp_path, monkeypatch
+) -> None:
+    path = tmp_path / "legacy-observations.db"
+    monkeypatch.setattr(database, "DATABASE_PATH", path)
+    with sqlite3.connect(path) as legacy:
+        legacy.execute(
+            "CREATE TABLE observations (id INTEGER PRIMARY KEY, source TEXT NOT NULL, "
+            "timestamp TEXT NOT NULL, confidence REAL NOT NULL, data TEXT NOT NULL)"
+        )
+        legacy.execute(
+            "INSERT INTO observations VALUES (1, 'ocr', '2026-12-14T12:00:00', 0.9, '{}')"
+        )
+    restored = ObservationRepository().get_by_id(1)
+    assert restored is not None
+    assert restored.timestamp == datetime(2026, 12, 14, 12, 0, tzinfo=UTC)
+    with sqlite3.connect(path) as migrated:
+        stored = migrated.execute(
+            "SELECT timestamp FROM observations WHERE id = 1"
+        ).fetchone()[0]
+        assert stored.endswith("+00:00")
 
 
 def test_analysis_report_observations_are_immutable_snapshots() -> None:

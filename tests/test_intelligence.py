@@ -156,7 +156,7 @@ def test_to_dict_serializes_visual_evidence(
 
     assert result["evidence"] == {
         "image_path": "artifacts/mt5-chart.png",
-        "timestamp": report_timestamp.isoformat(),
+        "timestamp": report_timestamp.replace(tzinfo=UTC).isoformat(),
         "region": [10, 20, 640, 480],
         "integrity_hash": "sha256:example",
     }

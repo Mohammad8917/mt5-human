@@ -744,6 +744,10 @@ def test_ocr_skips_tokens_with_unparseable_confidence(
         )
 
 
+@pytest.mark.parametrize(
+    "image_size",
+    [(True, 300), (400, "300")],
+)
 def test_coordinate_mapper_rejects_non_integer_image_dimensions(
     image_size: tuple[object, object],
 ) -> None:

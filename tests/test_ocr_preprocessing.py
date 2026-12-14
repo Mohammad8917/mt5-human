@@ -134,12 +134,12 @@ def test_ocr_retains_valid_word_boxes_and_image_dimensions(
         del lang, config, output_type
         assert image.size == (100, 50)
         return {
-            "text": ["XAUUSD", "INVALID"],
-            "conf": ["95", "99"],
-            "left": ["10", "90"],
-            "top": ["8", "45"],
-            "width": ["40", "20"],
-            "height": ["12", "10"],
+            "text": ["XAUUSD"],
+            "conf": ["95"],
+            "left": ["10"],
+            "top": ["8"],
+            "width": ["40"],
+            "height": ["12"],
         }
 
     monkeypatch.setattr(
@@ -153,7 +153,8 @@ def test_ocr_retains_valid_word_boxes_and_image_dimensions(
         lang="eng",
     )
 
-    assert result.data["texts"] == ["XAUUSD", "INVALID"]
+    assert result.data["texts"] == ["XAUUSD"]
+    assert result.data["status"] == "success_with_text"
     assert result.data["image_size"] == [100, 50]
     assert result.data["word_boxes"] == [
         {

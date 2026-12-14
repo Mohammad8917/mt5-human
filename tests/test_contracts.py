@@ -250,6 +250,53 @@ def test_region_with_values(tmp_path: Path) -> None:
     assert evidence.region == region
 
 
+def test_region_list_is_normalized_to_an_immutable_tuple(tmp_path: Path) -> None:
+    source = [10, 20, 100, 200]
+    evidence = VisualEvidence(image_path=tmp_path / "capture.png", region=source)  # type: ignore[arg-type]
+
+    assert evidence.region == (10, 20, 100, 200)
+    assert isinstance(evidence.region, tuple)
+
+    source[0] = 999
+    source.append(300)
+    assert evidence.region == (10, 20, 100, 200)
+
+
+@pytest.mark.parametrize("region", [{"x": 1}, "10,20,100,200", 123])
+def test_region_rejects_unsupported_container_types(
+    tmp_path: Path, region: object
+) -> None:
+    with pytest.raises(TypeError, match="region"):
+        VisualEvidence(image_path=tmp_path / "capture.png", region=region)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("region", [(1, 2, 3), (1, 2, 3, 4, 5), []])
+def test_region_rejects_invalid_lengths(tmp_path: Path, region: object) -> None:
+    with pytest.raises(ValueError, match="exactly four"):
+        VisualEvidence(image_path=tmp_path / "capture.png", region=region)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    "region",
+    [
+        (1, 2, 3, True),
+        (1, 2, 3, False),
+        (1, 2, 3, 4.0),
+        (1, 2, 3, "4"),
+    ],
+)
+def test_region_rejects_non_integer_coordinates(
+    tmp_path: Path, region: object
+) -> None:
+    with pytest.raises(TypeError, match="four integers"):
+        VisualEvidence(image_path=tmp_path / "capture.png", region=region)  # type: ignore[arg-type]
+
+
+def test_region_none_remains_valid(tmp_path: Path) -> None:
+    evidence = VisualEvidence(image_path=tmp_path / "capture.png", region=None)
+    assert evidence.region is None
+
+
 def test_evidence_immutability(tmp_path: Path) -> None:
     evidence = VisualEvidence(image_path=tmp_path / "capture.png")
     with pytest.raises(FrozenInstanceError):

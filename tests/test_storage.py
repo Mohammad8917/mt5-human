@@ -152,6 +152,26 @@ def test_get_screenshot_evidence_by_id(tmp_path, monkeypatch) -> None:
     assert repository.get_by_id(evidence_id) == evidence
 
 
+def test_screenshot_repository_round_trips_normalized_region_list(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "screenshots-region.db")
+    repository = ScreenshotRepository()
+    source_region = [10, 20, 800, 600]
+    evidence = VisualEvidence(
+        image_path=Path("data/screenshots/chart.png"),
+        region=source_region,  # type: ignore[arg-type]
+    )
+
+    evidence_id = repository.save(evidence)
+    source_region[0] = 999
+    restored = repository.get_by_id(evidence_id)
+
+    assert restored is not None
+    assert restored.region == (10, 20, 800, 600)
+    assert isinstance(restored.region, tuple)
+
+
 def test_get_nonexistent_screenshot_evidence(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "screenshots.db")
     repository = ScreenshotRepository()

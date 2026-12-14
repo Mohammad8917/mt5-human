@@ -27,6 +27,14 @@ class VisualEvidence:
         """Normalize all timestamps to aware UTC at the contract boundary."""
         if self.image_path is not None and not isinstance(self.image_path, Path):
             raise TypeError("image_path must be a Path or None")
+        if self.region is not None:
+            if not isinstance(self.region, (tuple, list)):
+                raise TypeError("region must be a tuple or list of four integers or None")
+            if len(self.region) != 4:
+                raise ValueError("region must contain exactly four integers")
+            if any(type(coordinate) is not int for coordinate in self.region):
+                raise TypeError("region must contain exactly four integers")
+            object.__setattr__(self, "region", tuple(self.region))
         if not isinstance(self.timestamp, datetime):
             raise TypeError("timestamp must be a datetime instance")
         object.__setattr__(self, "timestamp", normalize_utc(self.timestamp))

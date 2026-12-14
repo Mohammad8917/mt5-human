@@ -192,6 +192,58 @@ def test_screenshot_evidence_preserves_optional_metadata(
     assert restored.integrity_hash is None
 
 
+def test_screenshot_repository_persists_region_as_json_array(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "screenshots.db")
+    repository = ScreenshotRepository()
+    evidence = VisualEvidence(
+        image_path=Path("chart.png"),
+        region=[10, 20, 640, 480],
+    )
+
+    evidence_id = repository.save(evidence)
+
+    with database.transaction() as connection:
+        stored_region = connection.execute(
+            "SELECT region FROM screenshot_evidence WHERE id = ?",
+            (evidence_id,),
+        ).fetchone()[0]
+
+    assert stored_region == "[10, 20, 640, 480]"
+    assert json.loads(stored_region) == [10, 20, 640, 480]
+
+
+@pytest.mark.parametrize(
+    "invalid_region_json",
+    [
+        "[true, 2, 3, 4]",
+        '["1", 2, 3, 4]',
+        "[1.0, 2, 3, 4]",
+        "[1, 2, 3]",
+        "[1, 2, 3, 4, 5]",
+        '{"x": 1}',
+    ],
+)
+def test_screenshot_repository_rejects_malformed_persisted_regions(
+    tmp_path, monkeypatch, invalid_region_json: str
+) -> None:
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "screenshots.db")
+    repository = ScreenshotRepository()
+    evidence_id = repository.save(
+        VisualEvidence(image_path=Path("chart.png"), region=(1, 2, 3, 4))
+    )
+
+    with database.transaction() as connection:
+        connection.execute(
+            "UPDATE screenshot_evidence SET region = ? WHERE id = ?",
+            (invalid_region_json, evidence_id),
+        )
+
+    with pytest.raises(ValueError, match="stored region"):
+        repository.get_by_id(evidence_id)
+
+
 def test_save_analysis_report(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "analysis.db")
     repository = AnalysisRepository()

@@ -107,9 +107,9 @@
 - **وابستگی‌ها و موانع:** ترتیب و ایجاد schema وابسته؛ فعال بودن foreign keys؛ سازگاری مسیرهای Repository تزریق‌شده.
 - **آزمون‌های الزامی:** مسیر موفق؛ failure injection بعد از insert هر Repository؛ بررسی صفر بودن رکوردها بعد از rollback با connection مستقل؛ رگرسیون Repositoryهای مستقل؛ عدم ایجاد رکورد تکراری/orphan.
 - **معیار پذیرش:** در هر failure injection، شمارش رکوردهای هر سه جدول پس از reconnect صفر باشد؛ در مسیر موفق هر رکورد دقیقاً یک‌بار ثبت شود؛ کل suite و CI روی SHA واحد موفق باشند.
-- **SHA اصلاح:** `d492396ee3f153843e671129522648fee2536820` (اصلاح اولیه، تأییدنشده)؛ SHA اصلاح نهایی: در انتظار.
+- **SHA اصلاح:** `d492396ee3f153843e671129522648fee2536820` (اصلاح اولیه، CI ناموفق)؛ SHA اصلاح نهایی: `9e94ad15270de3cd029a16de88dc7778b45fc7f3` (CI موفق در Run `49282202909`).
 - **SHA تأیید:** ثبت نشده.
-- **CI:** Run `49280367048` روی SHA اولیه؛ Windows: `8 failed, 439 passed, 3 skipped`؛ Ubuntu: `8 failed, 428 passed, 14 skipped`. Ruff و Mypy به علت توقف پس از شکست pytest اجرا نشدند.
+- **CI:** Run اولیه `49280367048` شکست خورد (Windows: `8 failed, 439 passed, 3 skipped`؛ Ubuntu: `8 failed, 428 passed, 14 skipped`). راستی‌آزمایی اصلاح نهایی: Run `49282202909` روی SHA `9e94ad15270de3cd029a16de88dc7778b45fc7f3`، Python 3.13؛ Windows: `452 passed, 3 skipped`؛ Ubuntu: `441 passed, 14 skipped`؛ Ruff موفق؛ Mypy: `Success: no issues found in 42 source files`.
 - **شواهد:** [GitHub Actions run 49280367048](https://github.com/Mohammad8917/mt5-human/actions/runs/49280367048)؛ PR #5 و لاگ jobهای Windows/Ubuntu.
 - **بازبین مستقل:** تعیین نشده؛ تأیید مستقل انجام نشده است.
 - **تاریخ بستن:** ندارد؛ Finding باز و BLOCKED است.
@@ -152,7 +152,7 @@
 - **معیار پذیرش:** شناسه پس از round-trip دقیقاً برابر ID اولیه باشد؛ FK orphan را رد کند؛ legacy بدون evidence_id بازیابی شود؛ ذخیره report مستقل با ID تهی روی دیتابیس خالی موفق باشد؛ کل suite و CI روی SHA واحد موفق باشند.
 - **SHA اصلاح:** `d492396ee3f153843e671129522648fee2536820` (اصلاح اولیه، تأییدنشده)؛ SHA اصلاح نهایی: در انتظار.
 - **SHA تأیید:** ثبت نشده.
-- **CI:** Run `49280367048`؛ Windows: `8 failed, 439 passed, 3 skipped`؛ Ubuntu: `8 failed, 428 passed, 14 skipped`.
+- **CI:** Run اولیه `49280367048` شکست خورد؛ راستی‌آزمایی اصلاح نهایی Run `49282202909` روی SHA `9e94ad15270de3cd029a16de88dc7778b45fc7f3` با Python 3.13 موفق شد: Windows `452 passed, 3 skipped`؛ Ubuntu `441 passed, 14 skipped`؛ Ruff موفق؛ Mypy بدون خطا در 42 فایل.
 - **شواهد:** [GitHub Actions run 49280367048](https://github.com/Mohammad8917/mt5-human/actions/runs/49280367048)؛ PR #5.
 - **بازبین مستقل:** تعیین نشده؛ تأیید مستقل انجام نشده است.
 - **تاریخ بستن:** ندارد؛ Finding باز و BLOCKED است.

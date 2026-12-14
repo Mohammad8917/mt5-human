@@ -41,7 +41,10 @@ class ObservationRepository:
             raise TypeError("obs must be an Observation instance")
 
         if connection is None:
-            with closing(database.get_connection()) as owned_connection, owned_connection:
+            with (
+                closing(database.get_connection()) as owned_connection,
+                owned_connection,
+            ):
                 return self.save(obs, connection=owned_connection)
 
         data_json = json.dumps(obs.data, ensure_ascii=False)

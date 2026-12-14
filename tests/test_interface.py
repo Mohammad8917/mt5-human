@@ -7,12 +7,11 @@ Python: 3.13.17
 Author: hasanzadeh
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 
 from mt5_human.contracts.evidence import VisualEvidence
 from mt5_human.contracts.observations import Observation
-from mt5_human.contracts.time import to_display_timezone
 from mt5_human.desktop.desktop_state import DesktopState
 from mt5_human.desktop.window_manager import WindowInfo
 from mt5_human.intelligence.reasoning.analysis_report import AnalysisReport
@@ -249,6 +248,31 @@ def test_show_report(capsys) -> None:
     assert "evidence=none" in output
 
 
+def test_show_report_always_displays_utc(capsys) -> None:
+    """Report and evidence timestamps are UTC regardless of their source offset."""
+    source_timezone = timezone(timedelta(hours=-8))
+    evidence = VisualEvidence(
+        image_path=Path("capture.png"),
+        timestamp=datetime(2026, 12, 12, 2, 32, tzinfo=source_timezone),
+        region=(10, 20, 800, 600),
+        integrity_hash="sha256:abc123",
+    )
+    report = AnalysisReport(
+        observations=(Observation(source="ocr"),),
+        conclusion="UTC display contract",
+        timestamp=datetime(2026, 12, 12, 2, 32, tzinfo=source_timezone),
+        evidence=evidence,
+    )
+    panel = AnalysisPanel(analysis_repository=FakeAnalysisRepository())
+
+    panel.show_report(report)
+
+    output = capsys.readouterr().out
+    assert "timestamp=2026-12-12T10:32:00+00:00" in output
+    assert "evidence_timestamp=2026-12-12T10:32:00+00:00" in output
+    assert "-08:00" not in output
+
+
 def test_show_report_none(capsys) -> None:
     panel = AnalysisPanel(
         analysis_repository=FakeAnalysisRepository()
@@ -369,7 +393,7 @@ def test_show_report_includes_visual_evidence(capsys, tmp_path: Path) -> None:
     assert f"evidence_path={evidence.image_path}" in output
     assert "evidence_region=(10, 20, 800, 600)" in output
     assert "evidence_integrity_hash=sha256:abc123" in output
-    assert f"evidence_timestamp={to_display_timezone(evidence.timestamp).isoformat()}" in output
+    assert "evidence_timestamp=2026-12-12T10:32:00+00:00" in output
 
 
 def test_show_recent_reports_empty_and_zero_limit(capsys) -> None:

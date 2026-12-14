@@ -57,6 +57,7 @@ jobs:
           uv run python -m ruff --version
           uv run python -m mypy --version
 
+      # -rs is required to expose platform-specific skip reasons.
       - name: Run test suite
         run: uv run python -m pytest -q -rs
 

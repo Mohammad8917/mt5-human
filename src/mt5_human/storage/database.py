@@ -1,7 +1,7 @@
 """SQLite connection and transaction ownership.
 
 Responsibility: Create foreign-key-safe connections and own atomic write transactions.
-Dependencies: contextlib; pathlib; sqlite3; typing
+Dependencies: collections.abc; contextlib; pathlib; sqlite3
 Version: v1.00
 Python: 3.13.17
 Author: hasanzadeh

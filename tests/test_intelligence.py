@@ -37,6 +37,22 @@ def observation(report_timestamp: datetime) -> Observation:
     )
 
 
+@pytest.mark.parametrize("conclusion", [[], {}, None, 0, 1.5, True, object()])
+def test_analysis_report_rejects_non_string_conclusions(
+    conclusion: object,
+) -> None:
+    with pytest.raises(TypeError, match="conclusion"):
+        AnalysisReport(
+            observations=(),
+            conclusion=conclusion,  # type: ignore[arg-type]
+        )
+
+
+def test_analysis_report_accepts_empty_string_conclusion() -> None:
+    report = AnalysisReport(observations=(), conclusion="")
+    assert report.conclusion == ""
+
+
 def test_analysis_report_is_frozen(
     observation: Observation, report_timestamp: datetime
 ) -> None:

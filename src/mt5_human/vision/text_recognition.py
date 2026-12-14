@@ -26,6 +26,10 @@ class OCRExecutionError(RuntimeError):
     """Raised when the OCR engine cannot complete a recognition request."""
 
 
+class OCRInputError(ValueError):
+    """Raised when an image cannot be read or prepared for OCR."""
+
+
 class TextRecognition:
     """Extract recognized text and confidence values from an image."""
 
@@ -66,18 +70,18 @@ class TextRecognition:
         path = Path(image_path)
         source = f"ocr:{path.name}"
 
-        try:
-            if (
-                isinstance(confidence_threshold, bool)
-                or not isinstance(confidence_threshold, (int, float))
-                or not 0.0 <= confidence_threshold <= 1.0
-            ):
-                raise ValueError(
-                    "confidence_threshold must be between 0.0 and 1.0"
-                )
-            if not isinstance(lang, str) or not lang.strip():
-                raise ValueError("lang must be a non-empty language code")
+        if (
+            isinstance(confidence_threshold, bool)
+            or not isinstance(confidence_threshold, (int, float))
+            or not 0.0 <= confidence_threshold <= 1.0
+        ):
+            raise ValueError(
+                "confidence_threshold must be between 0.0 and 1.0"
+            )
+        if not isinstance(lang, str) or not lang.strip():
+            raise ValueError("lang must be a non-empty language code")
 
+        try:
             with Image.open(path) as source_image:
                 image = source_image.convert("RGB")
 
@@ -201,8 +205,6 @@ class TextRecognition:
             ) from error
         except (OSError, ValueError, TypeError) as error:
             logger.error("Unable to prepare OCR input %s: %s", path, error)
-            return Observation(
-                source=source,
-                confidence=0.0,
-                data={"texts": [], "raw_count": 0},
-            )
+            raise OCRInputError(
+                f"OCR input could not be read or prepared: {path.name}"
+            ) from error

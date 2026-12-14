@@ -384,6 +384,30 @@ def test_repository_get_by_id_rejects_non_positive_ids(invalid_id: int) -> None:
 
 
 
+def test_analysis_repository_creates_referenced_evidence_schema_alone(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "report-only.db")
+    report = AnalysisReport(observations=(), conclusion="No evidence attached.")
+
+    report_id = AnalysisRepository().save(report)
+    restored = AnalysisRepository().get_by_id(report_id)
+
+    assert restored == report
+    with sqlite3.connect(tmp_path / "report-only.db") as connection:
+        tables = {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            )
+        }
+        assert "screenshot_evidence" in tables
+        foreign_keys = connection.execute(
+            "PRAGMA foreign_key_list(analysis_reports)"
+        ).fetchall()
+        assert any(row[2] == "screenshot_evidence" for row in foreign_keys)
+
+
 def test_analysis_report_round_trip_preserves_evidence_id(
     tmp_path, monkeypatch
 ) -> None:

@@ -78,7 +78,8 @@ def test_to_dict_contains_expected_top_level_fields(
 
     result = report.to_dict()
 
-    assert set(result) == {"observations", "evidence", "conclusion", "timestamp"}
+    assert set(result) == {"observations", "evidence", "evidence_id", "conclusion", "timestamp"}
+    assert result["evidence_id"] is None
 
 
 def test_to_dict_serializes_observation_fields(

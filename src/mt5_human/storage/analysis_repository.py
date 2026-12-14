@@ -16,13 +16,16 @@ from mt5_human.contracts.evidence import VisualEvidence
 from mt5_human.contracts.observations import Observation
 from mt5_human.intelligence.reasoning.analysis_report import AnalysisReport
 from mt5_human.storage import database
+from mt5_human.storage.screenshot_repository import ScreenshotRepository
 
 
 class AnalysisRepository:
     """Store and retrieve immutable analysis reports in SQLite."""
 
     def _ensure_table(self, connection: sqlite3.Connection) -> None:
-        """Create or migrate the report table while preserving existing rows."""
+        """Ensure evidence schema, then create or migrate the report table."""
+        # SQLite requires the referenced table to exist even for NULL foreign keys.
+        ScreenshotRepository()._ensure_table(connection)
         connection.execute(
             """
             CREATE TABLE IF NOT EXISTS analysis_reports (

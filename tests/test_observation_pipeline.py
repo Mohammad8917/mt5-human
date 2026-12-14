@@ -5,6 +5,7 @@ Version: v1.00
 Python: 3.13.17+
 """
 
+import sqlite3
 from pathlib import Path
 
 import pytest

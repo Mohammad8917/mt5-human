@@ -34,3 +34,10 @@ dist/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Machine-local runtime data (the tracked database snapshot is preserved)
+data/runtime/
+
+# Generated screenshots; keep the directory placeholder
+data/screenshots/*
+!data/screenshots/.gitkeep

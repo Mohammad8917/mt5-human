@@ -35,6 +35,7 @@ def test_get_connection_creates_database_directory_and_file(
         assert database_path.is_file()
         result = connection.execute("SELECT 1").fetchone()
         assert result == (1,)
+        assert connection.execute("PRAGMA foreign_keys").fetchone() == (1,)
     finally:
         connection.close()
 

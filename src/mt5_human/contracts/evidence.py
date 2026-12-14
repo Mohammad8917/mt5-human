@@ -30,6 +30,14 @@ class VisualEvidence:
         if not isinstance(self.timestamp, datetime):
             raise TypeError("timestamp must be a datetime instance")
         object.__setattr__(self, "timestamp", normalize_utc(self.timestamp))
+        if self.region is not None:
+            if not isinstance(self.region, (list, tuple)):
+                raise TypeError("region must be a list or tuple of exactly four integers")
+            if len(self.region) != 4:
+                raise ValueError("region must contain exactly four integers")
+            if any(type(value) is not int for value in self.region):
+                raise TypeError("region must contain exactly four integers")
+            object.__setattr__(self, "region", tuple(self.region))
 
     def exists(self) -> bool:
         """Return whether the referenced image path exists."""

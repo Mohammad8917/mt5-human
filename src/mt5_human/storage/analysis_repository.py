@@ -32,20 +32,26 @@ class AnalysisRepository:
             """
         )
 
-    def save(self, report: AnalysisReport) -> int:
-        """Persist an analysis report and return its generated database ID."""
+    def save(
+        self,
+        report: AnalysisReport,
+        connection: sqlite3.Connection | None = None,
+    ) -> int:
+        """Persist a report; use a caller transaction when supplied."""
         if not isinstance(report, AnalysisReport):
             raise TypeError("report must be an AnalysisReport instance")
 
-        report_json = json.dumps(report.to_dict(), ensure_ascii=False)
-        with closing(database.get_connection()) as connection, connection:
-            self._ensure_table(connection)
-            cursor = connection.execute(
-                "INSERT INTO analysis_reports (report_json) VALUES (?)",
-                (report_json,),
-            )
-            report_id = cursor.lastrowid
+        if connection is None:
+            with closing(database.get_connection()) as owned_connection, owned_connection:
+                return self.save(report, connection=owned_connection)
 
+        report_json = json.dumps(report.to_dict(), ensure_ascii=False)
+        self._ensure_table(connection)
+        cursor = connection.execute(
+            "INSERT INTO analysis_reports (report_json) VALUES (?)",
+            (report_json,),
+        )
+        report_id = cursor.lastrowid
         if report_id is None:
             raise RuntimeError("SQLite did not return an analysis report ID")
         return int(report_id)

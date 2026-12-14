@@ -273,6 +273,17 @@ def test_region_rejects_non_exact_integer_members(
         )
 
 
+def test_region_annotation_accepts_mutable_input_without_exposing_mutability(
+    tmp_path: Path,
+) -> None:
+    source = [10, 20, 100, 200]
+    evidence = VisualEvidence(image_path=tmp_path / "capture.png", region=source)
+    source[0] = 999
+
+    assert evidence.region == (10, 20, 100, 200)
+    assert type(evidence.region) is tuple
+
+
 def test_region_list_is_normalized_to_independent_tuple(tmp_path: Path) -> None:
     source = [10, 20, 100, 200]
     evidence = VisualEvidence(image_path=tmp_path / "capture.png", region=source)

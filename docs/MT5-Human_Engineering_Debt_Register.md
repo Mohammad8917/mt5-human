@@ -99,7 +99,7 @@
 - **وضعیت:** IN_PROGRESS — مرز تراکنش مشترک و آزمون‌های تزریق شکست نوشته شده‌اند؛ اجرای واقعی آزمون و CI هنوز لازم است.
 - **علت ریشه‌ای:** Pipeline پیش از OCR، screenshot را ذخیره می‌کرد و هر Repository اتصال/commit مستقل داشت؛ شکست OCR یا ذخیره‌سازی بعدی می‌توانست رکورد ناقص باقی بگذارد.
 - **اصلاح ثبت‌شده:** OCR و ساخت Report پیش از بازکردن تراکنش انجام می‌شوند؛ سپس screenshot، هر دو observation و report با یک اتصال SQLite و یک تراکنش ذخیره می‌شوند. Repositoryها پارامتر اختیاری اتصال caller-owned دارند و در این حالت commit/close مستقل انجام نمی‌دهند.
-- **SHAهای اصلاح:** Repositoryها (نسخه نهایی) `7ac16ece7171db48ee03532f8a088966ed0608d7`، `dcb8366a8bf488a67d7c2ba123def3a937d35ef2`، `4f07df1a3ae3e59cc818a6761165f9c563714e35`؛ Pipeline `e52dc4899e05fce5caeb749045c11f3f11804265`؛ آزمون‌های rollback و خطای OCR (نسخه نهایی) `523f7e3db45b261f5124d17c05c08835576b10b2`.
+- **SHAهای اصلاح:** Repositoryها (نسخه نهایی) `7ac16ece7171db48ee03532f8a088966ed0608d7`، `dcb8366a8bf488a67d7c2ba123def3a937d35ef2`، `4f07df1a3ae3e59cc818a6761165f9c563714e35`؛ Pipeline (شامل انتقال عنوان پنجره) `e75b62480a8b156e9e455d69559a36d61aae7be3`؛ آزمون‌های rollback، خطای OCR و title fallback (نسخه نهایی) `3d94a74cdd1e251b29546b72511a003aeed8a224`.
 - **کار باقیمانده:** اجرای کل suite، آزمون خطای اتصال/commit و آزمون تکرار پردازش، بررسی migration/سازگاری DB موجود، CI روی SHA نهایی و بازبینی مستقل.
 - **معیار پذیرش:** شکست پس از insert در هر یک از screenshot/observation/report باید تمام ردیف‌های همان اجرای pipeline را rollback کند؛ مسیر OCR ناموفق نباید هیچ ردیف persistence ایجاد کند؛ عملیات موفق باید همه رکوردهای لازم را یکجا commit کند.
 

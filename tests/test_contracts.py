@@ -7,8 +7,9 @@ Python: 3.13.17
 Author: hasanzadeh
 """
 
+import inspect
 import json
-from dataclasses import FrozenInstanceError
+from dataclasses import MISSING, FrozenInstanceError, asdict, fields, replace
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -237,6 +238,53 @@ def test_existing_file(tmp_path: Path) -> None:
     image_path.write_bytes(b"visual evidence")
     evidence = VisualEvidence(image_path=image_path)
     assert evidence.exists() is True
+
+
+def test_visual_evidence_preserves_dataclass_api(tmp_path: Path) -> None:
+    timestamp = datetime(2026, 12, 14, 12, 0, tzinfo=UTC)
+    evidence = VisualEvidence(
+        tmp_path / "capture.png",
+        timestamp,
+        [10, 20, 100, 200],
+        "sha256:example",
+    )
+
+    assert [item.name for item in fields(VisualEvidence)] == [
+        "image_path",
+        "timestamp",
+        "region",
+        "integrity_hash",
+    ]
+    assert tuple(inspect.signature(VisualEvidence).parameters) == (
+        "image_path",
+        "timestamp",
+        "region",
+        "integrity_hash",
+    )
+    assert asdict(evidence)["region"] == (10, 20, 100, 200)
+    assert replace(evidence, region=(1, 2, 3, 4)).region == (1, 2, 3, 4)
+    assert evidence == VisualEvidence(
+        tmp_path / "capture.png",
+        timestamp,
+        (10, 20, 100, 200),
+        "sha256:example",
+    )
+
+
+def test_visual_evidence_timestamp_default_factory_metadata_is_consistent(
+    tmp_path: Path,
+) -> None:
+    timestamp_field = next(
+        item for item in fields(VisualEvidence) if item.name == "timestamp"
+    )
+    assert timestamp_field.default_factory is not MISSING
+    metadata_default = timestamp_field.default_factory()
+    evidence = VisualEvidence(image_path=tmp_path / "capture.png")
+
+    assert isinstance(metadata_default, datetime)
+    assert metadata_default.tzinfo is UTC
+    assert evidence.timestamp.tzinfo is UTC
+    assert evidence.timestamp.utcoffset() == timedelta(0)
 
 
 def test_region_optional(tmp_path: Path) -> None:

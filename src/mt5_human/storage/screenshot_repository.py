@@ -207,7 +207,12 @@ class ScreenshotRepository:
     ) -> VisualEvidence:
         """Convert a SQLite row into the public VisualEvidence contract."""
         image_path, timestamp, region_json, integrity_hash = row
-        region_data = json.loads(region_json)
+        if not isinstance(region_json, str):
+            raise ValueError("stored region must be a JSON string or null")
+        try:
+            region_data = json.loads(region_json)
+        except json.JSONDecodeError as exc:
+            raise ValueError("stored region must contain valid JSON") from exc
         if region_data is None:
             region = None
         else:

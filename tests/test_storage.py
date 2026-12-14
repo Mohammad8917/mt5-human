@@ -223,6 +223,8 @@ def test_screenshot_repository_persists_region_as_json_array(
         "[1, 2, 3]",
         "[1, 2, 3, 4, 5]",
         '{"x": 1}',
+        "not-json",
+        "[",
     ],
 )
 def test_screenshot_repository_rejects_malformed_persisted_regions(
@@ -242,6 +244,17 @@ def test_screenshot_repository_rejects_malformed_persisted_regions(
 
     with pytest.raises(ValueError, match="stored region"):
         repository.get_by_id(evidence_id)
+
+
+def test_screenshot_repository_rejects_sql_null_region() -> None:
+    row = (
+        "chart.png",
+        datetime(2026, 12, 14, 12, 0, tzinfo=UTC).isoformat(),
+        None,
+        None,
+    )
+    with pytest.raises(ValueError, match="stored region"):
+        ScreenshotRepository._row_to_evidence(row)
 
 
 def test_save_analysis_report(tmp_path, monkeypatch) -> None:

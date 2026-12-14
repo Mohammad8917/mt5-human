@@ -22,6 +22,20 @@
 
 ---
 
+## ثبت تکمیلی شواهد CI — 2026-12-14
+
+- **PR:** [#5](https://github.com/Mohammad8917/mt5-human/pull/5)
+- **SHA دقیق Head:** `b04435ab063ed2005253d083c235f4358bf33dd8`
+- **Workflow Run:** [49285628966](https://github.com/Mohammad8917/mt5-human/actions/runs/49285628966)
+- **نتیجه Run:** `completed / success`
+- **Windows Job:** `Python 3.13 / windows-latest` — موفق؛ مراحل Run test suite، Run Ruff و Run Mypy همگی موفق.
+- **Ubuntu Job:** `Python 3.13 / ubuntu-latest` — موفق؛ مراحل Run test suite، Run Ruff و Run Mypy همگی موفق.
+- **دامنه اثبات:** این Run موفقیت اجرای خودکار pytest، Ruff و Mypy را روی SHA فوق اثبات می‌کند.
+- **محدودیت اثبات:** این Run به‌تنهایی اجرای واقعی Windows/MT5، کفایت قرارداد Connection تزریق‌شده، UTC بودن Timestamp، انطباق Header، تک‌مسئولیتی Pipeline یا تأیید مستقل را اثبات نمی‌کند.
+- **اثر بر وضعیت Findingها:** هیچ Finding با این Run بسته نمی‌شود؛ PIPE-001 و PIPE-002 همچنان `BLOCKED` هستند و SHA تأیید مستقل ثبت نشده است.
+
+---
+
 ## 1. قواعد حاکم بر دفتر
 
 1. هیچ موردی صرفاً به دلیل شباهت یا هم‌پوشانی با مورد دیگر حذف یا ادغام نشود.

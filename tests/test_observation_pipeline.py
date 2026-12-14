@@ -1,8 +1,10 @@
 """Integration tests for the visual observation pipeline.
 
 Responsibility: Verify captured-image processing and persistence across components.
+Dependencies: mt5_human.contracts.observations; mt5_human.core.observation_pipeline; mt5_human.desktop.window_manager; mt5_human.storage; mt5_human.storage.analysis_repository; mt5_human.storage.observation_repository; mt5_human.storage.screenshot_repository; pathlib; pytest
 Version: v1.00
-Python: 3.13.17+
+Python: 3.13.17
+Author: hasanzadeh
 """
 
 from pathlib import Path

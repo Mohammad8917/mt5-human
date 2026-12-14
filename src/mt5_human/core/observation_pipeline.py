@@ -1,8 +1,10 @@
 """Process one captured MT5 image into persisted visual observations and evidence.
 
 Responsibility: Orchestrate OCR, chart-label extraction, evidence creation, and persistence.
+Dependencies: datetime; hashlib; mt5_human.charts.chart_reader; mt5_human.contracts.evidence; mt5_human.contracts.observations; mt5_human.desktop.window_manager; mt5_human.intelligence.reasoning.analysis_report; mt5_human.storage.analysis_repository; mt5_human.storage.observation_repository; mt5_human.storage.screenshot_repository; mt5_human.vision.coordinate_mapper; mt5_human.vision.text_recognition; pathlib
 Version: v1.00
-Python: 3.13.17+
+Python: 3.13.17
+Author: hasanzadeh
 """
 
 import hashlib

@@ -1,8 +1,10 @@
 """Extract text from images with Tesseract OCR.
 
 Responsibility: Perform optical character recognition on image files only.
+Dependencies: PIL; logging; mt5_human.contracts.observations; mt5_human.vision.image_preprocessor; pathlib; pytesseract; pytesseract.pytesseract
 Version: v1.00
-Python: 3.13.17+
+Python: 3.13.17
+Author: hasanzadeh
 """
 
 import logging

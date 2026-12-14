@@ -1,8 +1,10 @@
 """Tests for optional OCR binarization wiring.
 
 Responsibility: Verify threshold configuration reaches the OCR preprocessing stage.
+Dependencies: PIL; mt5_human.core.observation_pipeline; mt5_human.vision.image_preprocessor; mt5_human.vision.text_recognition; pathlib; pytest
 Version: v1.00
-Python: 3.13.17+
+Python: 3.13.17
+Author: hasanzadeh
 """
 
 from pathlib import Path

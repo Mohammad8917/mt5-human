@@ -1,8 +1,10 @@
 """Entry point for MT5-Human.
 
 Responsibility: Start MT5, capture its live window, and run visual observation.
+Dependencies: logging; mt5_human.core.application; mt5_human.desktop.desktop_state; mt5_human.desktop.screen_capture; mt5_human.desktop.terminal_launcher; mt5_human.desktop.window_focus; mt5_human.desktop.window_manager; pathlib; time; typing
 Version: v1.00
-Python: 3.13.17+
+Python: 3.13.17
+Author: hasanzadeh
 """
 
 import logging

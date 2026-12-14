@@ -1,8 +1,10 @@
 """SQLite repository for analysis reports.
 
 Responsibility: Persist and retrieve AnalysisReport records using SQLite only.
+Dependencies: contextlib; datetime; json; mt5_human.contracts.evidence; mt5_human.contracts.observations; mt5_human.intelligence.reasoning.analysis_report; mt5_human.storage; pathlib; sqlite3; typing
 Version: v1.00
-Python: 3.13.17+
+Python: 3.13.17
+Author: hasanzadeh
 """
 
 import json

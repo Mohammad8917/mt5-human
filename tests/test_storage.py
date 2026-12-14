@@ -1,8 +1,10 @@
 """Tests for SQLite storage components.
 
 Responsibility: Verify SQLite connections and evidence repository behavior.
+Dependencies: datetime; mt5_human.contracts.evidence; mt5_human.contracts.observations; mt5_human.intelligence.reasoning.analysis_report; mt5_human.storage; mt5_human.storage.analysis_repository; mt5_human.storage.observation_repository; mt5_human.storage.screenshot_repository; pathlib; pytest; sqlite3; unittest.mock
 Version: v1.00
-Python: 3.13.17+
+Python: 3.13.17
+Author: hasanzadeh
 """
 
 import sqlite3

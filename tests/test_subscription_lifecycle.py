@@ -1,8 +1,10 @@
 """Regression tests for explicit subscription ownership and cleanup.
 
 Responsibility: Verify application and state-manager subscription lifecycles.
+Dependencies: mt5_human.core.application; mt5_human.core.state_manager; pathlib; pytest
 Version: v1.00
-Python: 3.13.17+
+Python: 3.13.17
+Author: hasanzadeh
 """
 
 from pathlib import Path

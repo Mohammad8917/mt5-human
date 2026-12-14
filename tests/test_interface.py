@@ -1,8 +1,10 @@
 """Tests for the read-only command-line interface.
 
 Responsibility: Verify dashboard and interface panel console rendering.
+Dependencies: datetime; mt5_human.contracts.evidence; mt5_human.contracts.observations; mt5_human.desktop.desktop_state; mt5_human.desktop.window_manager; mt5_human.intelligence.reasoning.analysis_report; mt5_human.interface; mt5_human.storage.analysis_repository; mt5_human.storage.observation_repository; pathlib
 Version: v1.00
-Python: 3.13.17+
+Python: 3.13.17
+Author: hasanzadeh
 """
 
 from datetime import UTC, datetime

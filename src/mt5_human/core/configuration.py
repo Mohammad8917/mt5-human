@@ -1,8 +1,10 @@
 """Load and validate application configuration.
 
 Responsibility: Load and validate config/application.yaml only.
+Dependencies: logging; pathlib; typing; yaml
 Version: v1.00
-Python: 3.13.17+
+Python: 3.13.17
+Author: hasanzadeh
 """
 
 import logging

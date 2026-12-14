@@ -1,8 +1,10 @@
 """Manage application state and notify registered subscribers.
 
 Responsibility: Manage application state only.
+Dependencies: collections.abc; enum; logging; threading
 Version: v1.00
-Python: 3.13.17+
+Python: 3.13.17
+Author: hasanzadeh
 """
 
 import logging

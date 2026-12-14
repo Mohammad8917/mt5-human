@@ -1,8 +1,10 @@
 """Immutable evidence-backed analysis report data contract.
 
 Responsibility: Define the AnalysisReport structure and its dictionary representation.
+Dependencies: dataclasses; datetime; mt5_human.contracts.evidence; mt5_human.contracts.observations
 Version: v1.00
-Python: 3.13.17+
+Python: 3.13.17
+Author: hasanzadeh
 """
 
 from dataclasses import dataclass, field

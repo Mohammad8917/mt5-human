@@ -1,8 +1,10 @@
 """Tests for the Observation and VisualEvidence contracts.
 
 Responsibility: Verify only the Observation and VisualEvidence data contracts.
+Dependencies: dataclasses; datetime; json; mt5_human.contracts.evidence; mt5_human.contracts.observations; pathlib; pytest
 Version: v1.00
-Python: 3.13.17+
+Python: 3.13.17
+Author: hasanzadeh
 """
 
 import json

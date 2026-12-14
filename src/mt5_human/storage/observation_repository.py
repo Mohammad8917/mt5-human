@@ -1,8 +1,10 @@
 """SQLite repository for Observation records.
 
 Responsibility: Persist and retrieve Observation objects using SQLite only.
+Dependencies: contextlib; datetime; json; mt5_human.contracts.observations; mt5_human.storage; sqlite3
 Version: v1.00
-Python: 3.13.17+
+Python: 3.13.17
+Author: hasanzadeh
 """
 
 import json

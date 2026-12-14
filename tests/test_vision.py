@@ -1,8 +1,10 @@
 """Tests for Tesseract-based image text recognition.
 
 Responsibility: Verify OCR extraction, confidence filtering, and failure handling.
+Dependencies: PIL; mt5_human.contracts.observations; mt5_human.desktop.desktop_state; mt5_human.desktop.window_manager; mt5_human.vision.coordinate_mapper; mt5_human.vision.image_preprocessor; mt5_human.vision.text_recognition; pathlib; pytesseract; pytesseract.pytesseract; pytest
 Version: v1.00
-Python: 3.13.17+
+Python: 3.13.17
+Author: hasanzadeh
 """
 
 from pathlib import Path

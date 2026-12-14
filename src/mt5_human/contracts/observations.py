@@ -1,8 +1,10 @@
 """Observation data contract.
 
 Responsibility: Define the immutable Observation data structure.
+Dependencies: collections.abc; dataclasses; datetime; math; types; typing
 Version: v1.00
-Python: 3.13.17+
+Python: 3.13.17
+Author: hasanzadeh
 """
 
 from collections.abc import Mapping

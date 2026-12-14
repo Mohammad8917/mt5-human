@@ -1,8 +1,10 @@
 """Read-only display of MetaTrader desktop state and stored visual records.
 
 Responsibility: Display terminal geometry, observations, and screenshot evidence.
+Dependencies: mt5_human.contracts.evidence; mt5_human.contracts.observations; mt5_human.desktop.desktop_state; mt5_human.desktop.window_manager; mt5_human.storage.observation_repository; mt5_human.storage.screenshot_repository
 Version: v1.00
-Python: 3.13.17+
+Python: 3.13.17
+Author: hasanzadeh
 """
 
 from mt5_human.contracts.evidence import VisualEvidence

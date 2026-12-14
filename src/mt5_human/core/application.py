@@ -1,8 +1,10 @@
 """Coordinate the application's configuration, lifecycle, and observation workflow.
 
 Responsibility: Orchestrate visual observation, safety authorization, and read-only reporting.
+Dependencies: logging; mt5_human.contracts.evidence; mt5_human.contracts.observations; mt5_human.core.configuration; mt5_human.core.event_bus; mt5_human.core.lifecycle; mt5_human.core.observation_pipeline; mt5_human.core.state_manager; mt5_human.desktop.desktop_state; mt5_human.desktop.window_manager; mt5_human.intelligence.reasoning.analysis_report; mt5_human.interaction.permissions.interaction_guard; mt5_human.interface.analysis_panel; mt5_human.interface.dashboard; mt5_human.interface.terminal_panel; mt5_human.storage.analysis_repository; mt5_human.storage.observation_repository; mt5_human.storage.screenshot_repository; pathlib; typing
 Version: v1.00
-Python: 3.13.17+
+Python: 3.13.17
+Author: hasanzadeh
 """
 
 import logging

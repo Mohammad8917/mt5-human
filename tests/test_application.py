@@ -1,8 +1,10 @@
 """Tests for the coordinated application observation workflow.
 
 Responsibility: Verify lifecycle, event, pipeline, and dashboard integration.
+Dependencies: mt5_human.contracts.evidence; mt5_human.contracts.observations; mt5_human.core.application; mt5_human.core.lifecycle; mt5_human.core.observation_pipeline; mt5_human.core.state_manager; mt5_human.desktop.desktop_state; mt5_human.desktop.window_manager; mt5_human.intelligence.reasoning.analysis_report; mt5_human.storage; mt5_human.storage.observation_repository; pathlib; pytest
 Version: v1.00
-Python: 3.13.17+
+Python: 3.13.17
+Author: hasanzadeh
 """
 
 from pathlib import Path

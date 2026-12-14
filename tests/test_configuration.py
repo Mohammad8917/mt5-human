@@ -1,8 +1,10 @@
 """Tests for application configuration loading and validation.
 
 Responsibility: Verify Configuration loading, required fields, and empty YAML behavior.
+Dependencies: mt5_human.core.configuration; pathlib; pytest
 Version: v1.00
-Python: 3.13.17+
+Python: 3.13.17
+Author: hasanzadeh
 """
 
 from pathlib import Path

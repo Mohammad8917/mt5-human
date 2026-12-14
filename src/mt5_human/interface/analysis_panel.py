@@ -1,8 +1,10 @@
 """Read-only display of persisted analysis reports.
 
 Responsibility: Display individual and recent analysis report records by stable ID.
+Dependencies: mt5_human.intelligence.reasoning.analysis_report; mt5_human.storage.analysis_repository
 Version: v1.00
-Python: 3.13.17+
+Python: 3.13.17
+Author: hasanzadeh
 """
 
 from mt5_human.intelligence.reasoning.analysis_report import AnalysisReport

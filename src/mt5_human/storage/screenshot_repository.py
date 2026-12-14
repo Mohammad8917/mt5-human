@@ -1,8 +1,10 @@
 """SQLite repository for visual screenshot evidence.
 
 Responsibility: Persist and retrieve VisualEvidence metadata using SQLite only.
+Dependencies: contextlib; datetime; json; mt5_human.contracts.evidence; mt5_human.storage; pathlib; sqlite3
 Version: v1.00
-Python: 3.13.17+
+Python: 3.13.17
+Author: hasanzadeh
 """
 
 import json

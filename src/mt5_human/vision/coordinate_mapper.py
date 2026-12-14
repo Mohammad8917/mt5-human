@@ -1,8 +1,10 @@
 """Map coordinates between physical desktop pixels and screenshot pixels.
 
 Responsibility: Convert points and rectangular regions between screen and image space.
+Dependencies: math; mt5_human.desktop.desktop_state; mt5_human.desktop.window_manager
 Version: v1.00
-Python: 3.13.17+
+Python: 3.13.17
+Author: hasanzadeh
 """
 
 from math import ceil, floor

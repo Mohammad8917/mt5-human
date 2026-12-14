@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - integration/branch-001-pr3-pr4-validation
   workflow_dispatch:
 
 permissions:
@@ -16,7 +17,7 @@ concurrency:
 
 jobs:
   quality:
-    name: Python 3.13 / ${{ matrix.os }}
+    name: Python 3.13.17 / ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
@@ -32,7 +33,10 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.13"
+          python-version: "3.13.17"
+
+      - name: Verify exact Python version
+        run: python -c "import sys; assert sys.version_info[:3] == (3, 13, 17), sys.version"
 
       - name: Set up uv
         uses: astral-sh/setup-uv@v6

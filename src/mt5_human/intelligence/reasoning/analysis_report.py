@@ -24,7 +24,7 @@ class AnalysisReport:
     conclusion: str
     evidence: VisualEvidence | None = None
     timestamp: datetime = field(default_factory=lambda: datetime.now(UTC))
-    evidence_id: int | None = None
+    evidence_id: int | None = field(default=None, compare=False)
 
     def __post_init__(self) -> None:
         """Freeze and validate the report's observation collection and UTC time."""
@@ -54,7 +54,11 @@ class AnalysisReport:
         evidence: dict[str, object] | None = None
         if self.evidence is not None:
             evidence = {
-                "image_path": self.evidence.image_path.as_posix(),
+                "image_path": (
+                    self.evidence.image_path.as_posix()
+                    if self.evidence.image_path is not None
+                    else None
+                ),
                 "timestamp": self.evidence.timestamp.isoformat(),
                 "region": (
                     list(self.evidence.region)

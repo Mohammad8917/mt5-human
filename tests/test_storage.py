@@ -481,6 +481,25 @@ def test_legacy_analysis_report_migrates_embedded_evidence_and_ids(
         assert migrated.execute("PRAGMA foreign_key_check").fetchall() == []
 
 
+
+def test_analysis_repository_preserves_standalone_embedded_evidence_api(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "standalone-report.db")
+    evidence = VisualEvidence(image_path=Path("standalone.png"))
+    report = AnalysisReport(
+        observations=(Observation(source="ocr"),),
+        conclusion="standalone evidence",
+        evidence=evidence,
+    )
+    report_id = AnalysisRepository().save(report)
+    restored = AnalysisRepository().get_by_id(report_id)
+    assert restored == report
+    assert restored is not None
+    assert restored.evidence_id is not None
+    assert restored.evidence == evidence
+
+
 def test_analysis_report_without_evidence_is_explicitly_allowed(
     tmp_path, monkeypatch
 ) -> None:
@@ -578,6 +597,69 @@ def test_existing_naive_observation_timestamp_is_migrated_to_utc(
             "SELECT timestamp FROM observations WHERE id = 1"
         ).fetchone()[0]
         assert stored.endswith("+00:00")
+
+
+def test_legacy_report_without_image_path_migrates_evidence_metadata(
+    tmp_path, monkeypatch
+) -> None:
+    path = tmp_path / "legacy-evidence-metadata.db"
+    monkeypatch.setattr(database, "DATABASE_PATH", path)
+    payload = {
+        "observations": [],
+        "evidence": {
+            "timestamp": "2026-12-14T12:00:00",
+            "integrity_hash": "sha256:legacy-metadata",
+        },
+        "conclusion": "legacy evidence metadata only",
+        "timestamp": "2026-12-14T12:01:00",
+    }
+    with sqlite3.connect(path) as legacy:
+        legacy.execute(
+            "CREATE TABLE analysis_reports (id INTEGER PRIMARY KEY, report_json TEXT NOT NULL)"
+        )
+        legacy.execute(
+            "INSERT INTO analysis_reports (id, report_json) VALUES (?, ?)",
+            (7, json.dumps(payload)),
+        )
+
+    restored = AnalysisRepository().get_by_id(7)
+    assert restored is not None
+    assert restored.evidence_id is not None
+    assert restored.evidence is not None
+    assert restored.evidence.image_path is None
+    assert restored.evidence.integrity_hash == "sha256:legacy-metadata"
+
+    with database.get_connection() as migrated:
+        row = migrated.execute(
+            "SELECT image_path FROM screenshot_evidence WHERE id = ?",
+            (restored.evidence_id,),
+        ).fetchone()
+        assert row == (None,)
+
+
+def test_screenshot_repository_migrates_legacy_not_null_path_schema(
+    tmp_path, monkeypatch
+) -> None:
+    path = tmp_path / "legacy-screenshots.db"
+    monkeypatch.setattr(database, "DATABASE_PATH", path)
+    with sqlite3.connect(path) as legacy:
+        legacy.execute(
+            "CREATE TABLE screenshot_evidence (id INTEGER PRIMARY KEY, "
+            "image_path TEXT NOT NULL, timestamp TEXT NOT NULL, region TEXT NOT NULL, "
+            "integrity_hash TEXT)"
+        )
+        legacy.execute(
+            "INSERT INTO screenshot_evidence VALUES "
+            "(9, 'legacy.png', '2026-12-14T12:00:00', 'null', 'sha256:legacy')"
+        )
+
+    restored = ScreenshotRepository().get_by_id(9)
+    assert restored is not None
+    assert restored.image_path == Path("legacy.png")
+    with database.get_connection() as migrated:
+        info = migrated.execute("PRAGMA table_info(screenshot_evidence)").fetchall()
+        image_path_column = next(row for row in info if row[1] == "image_path")
+        assert image_path_column[3] == 0
 
 
 def test_analysis_report_observations_are_immutable_snapshots() -> None:

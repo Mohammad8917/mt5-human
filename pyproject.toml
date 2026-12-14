@@ -7,7 +7,7 @@ name = "mt5-human"
 version = "0.1.0"
 description = "Visual-assistance foundation for human-operated MetaTrader workflows."
 readme = "README.md"
-requires-python = ">=3.13"
+requires-python = "==3.13.17"
 dependencies = [
     "pyyaml>=6.0",
     "pygetwindow>=0.0.9",

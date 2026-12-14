@@ -17,17 +17,19 @@ from pathlib import Path
 class VisualEvidence:
     """Represent an image and its optional visual evidence metadata."""
 
-    image_path: Path
+    image_path: Path | None
     timestamp: datetime = field(default_factory=lambda: datetime.now(UTC))
     region: tuple[int, int, int, int] | None = None
     integrity_hash: str | None = None
 
     def __post_init__(self) -> None:
         """Normalize all timestamps to aware UTC at the contract boundary."""
+        if self.image_path is not None and not isinstance(self.image_path, Path):
+            raise TypeError("image_path must be a Path or None")
         if not isinstance(self.timestamp, datetime):
             raise TypeError("timestamp must be a datetime instance")
         object.__setattr__(self, "timestamp", normalize_utc(self.timestamp))
 
     def exists(self) -> bool:
         """Return whether the referenced image path exists."""
-        return self.image_path.exists()
+        return self.image_path is not None and self.image_path.exists()

@@ -101,7 +101,7 @@ class AnalysisRepository:
                     ) VALUES (?, ?, ?, ?)
                     """,
                     (
-                        evidence_data["image_path"],
+                        evidence_data.get("image_path"),
                         evidence_timestamp,
                         json.dumps(evidence_data.get("region")),
                         evidence_data.get("integrity_hash"),

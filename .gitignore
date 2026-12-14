@@ -34,3 +34,8 @@ dist/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Runtime state: never version live databases or captured screenshots.
+# Test fixtures belong under tests/fixtures/ and are reviewed independently.
+/data/database/
+/data/screenshots/

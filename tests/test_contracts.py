@@ -206,6 +206,17 @@ def test_visual_evidence_default_timestamp_is_utc_aware(tmp_path: Path) -> None:
     assert evidence.timestamp.tzinfo is UTC
 
 
+def test_visual_evidence_without_recoverable_image_path_is_preserved() -> None:
+    evidence = VisualEvidence(
+        image_path=None,
+        timestamp=datetime(2026, 12, 14, 12, 0),
+        integrity_hash="sha256:legacy-metadata",
+    )
+    assert evidence.image_path is None
+    assert evidence.exists() is False
+    assert evidence.timestamp.tzinfo is UTC
+
+
 def test_nonexistent_file(tmp_path: Path) -> None:
     evidence = VisualEvidence(image_path=tmp_path / "missing.png")
     assert evidence.exists() is False

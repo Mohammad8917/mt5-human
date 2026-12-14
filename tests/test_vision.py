@@ -283,7 +283,7 @@ def test_ocr_reports_unavailable_engine(tmp_path: Path, monkeypatch) -> None:
     from pytesseract.pytesseract import TesseractNotFoundError
     monkeypatch.setattr(
         "mt5_human.vision.text_recognition.pytesseract.image_to_data",
-        lambda **kwargs: (_ for _ in ()).throw(TesseractNotFoundError()),
+        lambda *args, **kwargs: (_ for _ in ()).throw(TesseractNotFoundError("missing")),
     )
     with pytest.raises(OCREngineUnavailableError):
         TextRecognition().extract_text(image_path)
@@ -296,7 +296,7 @@ def test_ocr_reports_engine_execution_failure(tmp_path: Path, monkeypatch) -> No
     image.save(image_path)
     monkeypatch.setattr(
         "mt5_human.vision.text_recognition.pytesseract.image_to_data",
-        lambda **kwargs: (_ for _ in ()).throw(RuntimeError("engine crash")),
+        lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError("engine crash")),
     )
     with pytest.raises(OCRExecutionError, match="processing failed"):
         TextRecognition().extract_text(image_path)
@@ -309,7 +309,7 @@ def test_ocr_rejects_invalid_engine_output(tmp_path: Path, monkeypatch) -> None:
     image.save(image_path)
     monkeypatch.setattr(
         "mt5_human.vision.text_recognition.pytesseract.image_to_data",
-        lambda **kwargs: {"text": ["EURUSD"], "conf": []},
+        lambda *args, **kwargs: {"text": ["EURUSD"], "conf": []},
     )
     with pytest.raises(OCRResultError, match="lengths must match"):
         TextRecognition().extract_text(image_path)

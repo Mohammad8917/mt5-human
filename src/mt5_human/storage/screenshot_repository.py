@@ -26,13 +26,53 @@ class ScreenshotRepository:
             """
             CREATE TABLE IF NOT EXISTS screenshot_evidence (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                image_path TEXT NOT NULL,
+                image_path TEXT,
                 timestamp TEXT NOT NULL,
                 region TEXT NOT NULL,
                 integrity_hash TEXT
             )
             """
         )
+        image_path_info = next(
+            row for row in connection.execute(
+                "PRAGMA table_info(screenshot_evidence)"
+            ).fetchall()
+            if row[1] == "image_path"
+        )
+        if image_path_info[3]:
+            legacy_exists = connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' "
+                "AND name = 'screenshot_evidence_legacy'"
+            ).fetchone()
+            if legacy_exists is not None:
+                raise RuntimeError(
+                    "Unresolved screenshot_evidence_legacy table; refusing migration"
+                )
+            connection.execute(
+                "ALTER TABLE screenshot_evidence RENAME TO screenshot_evidence_legacy"
+            )
+            connection.execute(
+                """
+                CREATE TABLE screenshot_evidence (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    image_path TEXT,
+                    timestamp TEXT NOT NULL,
+                    region TEXT NOT NULL,
+                    integrity_hash TEXT
+                )
+                """
+            )
+            connection.execute(
+                """
+                INSERT INTO screenshot_evidence (
+                    id, image_path, timestamp, region, integrity_hash
+                )
+                SELECT id, image_path, timestamp, region, integrity_hash
+                FROM screenshot_evidence_legacy
+                """
+            )
+            connection.execute("DROP TABLE screenshot_evidence_legacy")
+
         rows = connection.execute(
             "SELECT id, timestamp FROM screenshot_evidence"
         ).fetchall()
@@ -78,7 +118,7 @@ class ScreenshotRepository:
             ) VALUES (?, ?, ?, ?)
             """,
             (
-                str(evidence.image_path),
+                str(evidence.image_path) if evidence.image_path is not None else None,
                 normalize_utc(evidence.timestamp).isoformat(),
                 json.dumps(evidence.region),
                 evidence.integrity_hash,
@@ -132,7 +172,7 @@ class ScreenshotRepository:
 
     @staticmethod
     def _row_to_evidence(
-        row: tuple[str, str, str, str | None],
+        row: tuple[str | None, str, str, str | None],
     ) -> VisualEvidence:
         """Convert a SQLite row into the public VisualEvidence contract."""
         image_path, timestamp, region_json, integrity_hash = row
@@ -148,7 +188,7 @@ class ScreenshotRepository:
             else None
         )
         return VisualEvidence(
-            image_path=Path(image_path),
+            image_path=Path(image_path) if image_path is not None else None,
             timestamp=normalize_utc(datetime.fromisoformat(timestamp)),
             region=region,
             integrity_hash=integrity_hash,

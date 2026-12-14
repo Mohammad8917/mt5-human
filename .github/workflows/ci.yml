@@ -65,6 +65,7 @@ jobs:
       # The final lint gate must remain green on both platforms.
       # OCR confidence values are validated before coercion for strict typing.
       # Tests assert the typed configuration and result errors explicitly.
+      # Final acceptance covers all integrated code and migration contracts.
       # Keep UTC assertions synchronized with all legacy report serialization tests.
       - name: Run test suite
         run: uv run python -m pytest -q -rs

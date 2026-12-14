@@ -112,7 +112,7 @@ def test_broker_window_labels_are_not_reported_as_market_symbols(
 
 @pytest.mark.parametrize(
     "timeframe",
-    ["M1", "M5", "M15", "M30", "H1", "H4", "D1", "W1", "MN"],
+    ["M1", "M2", "M3", "M4", "M5", "M6", "M10", "M12", "M15", "M20", "M30", "H1", "H2", "H3", "H4", "H6", "H8", "H12", "D1", "W1", "MN1", "MN"],
 )
 def test_supported_timeframes(reader: ChartReader, timeframe: str) -> None:
     result = reader.read_chart(make_ocr(timeframe))
@@ -140,6 +140,8 @@ def test_invalid_text_payload_returns_empty_metadata(reader: ChartReader) -> Non
         "timeframe": None,
         "all_symbols": [],
         "all_timeframes": [],
+        "symbol_source": None,
+        "timeframe_source": None,
     }
 
 
@@ -167,3 +169,37 @@ def test_deduplicates_repeated_timeframe_matches(reader: ChartReader) -> None:
 
     assert result.data["timeframe"] == "M15"
     assert result.data["all_timeframes"] == ["M15"]
+
+
+
+def test_window_title_is_used_when_ocr_has_no_chart_labels(
+    reader: ChartReader,
+) -> None:
+    result = reader.read_chart(
+        make_ocr("Metagold-Server", "Demo Account"),
+        window_title="Metagold-Server: Demo Account - Hedge - [XAUUSD,M5]",
+    )
+
+    assert result.data["symbol"] == "XAUUSD"
+    assert result.data["timeframe"] == "M5"
+    assert result.data["symbol_source"] == "window_title"
+    assert result.data["timeframe_source"] == "window_title"
+
+
+def test_ocr_labels_take_precedence_over_window_title(
+    reader: ChartReader,
+) -> None:
+    result = reader.read_chart(
+        make_ocr("EURUSD M15"),
+        window_title="Metagold-Server: [XAUUSD,M5]",
+    )
+
+    assert result.data["symbol"] == "EURUSD"
+    assert result.data["timeframe"] == "M15"
+    assert result.data["symbol_source"] == "ocr"
+    assert result.data["timeframe_source"] == "ocr"
+
+
+def test_window_title_type_is_validated(reader: ChartReader) -> None:
+    with pytest.raises(TypeError, match="window_title must be a string"):
+        reader.read_chart(make_ocr("XAUUSD"), window_title=123)  # type: ignore[arg-type]

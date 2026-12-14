@@ -106,14 +106,18 @@ class ScreenshotRepository:
         evidence: VisualEvidence,
         *,
         connection: sqlite3.Connection | None = None,
+        allow_missing_path: bool = False,
     ) -> int:
         """Persist screenshot metadata and return its ID.
 
         With no connection, this method owns one standalone transaction. When
         given a connection, it participates in the caller's transaction only.
+        Pathless records are reserved for explicit legacy migrations.
         """
         if not isinstance(evidence, VisualEvidence):
             raise TypeError("evidence must be a VisualEvidence instance")
+        if evidence.image_path is None and not allow_missing_path:
+            raise ValueError("new screenshot evidence requires an image_path")
         if connection is None:
             with database.transaction() as owned_connection:
                 return self._save(evidence, owned_connection)

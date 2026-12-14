@@ -670,6 +670,15 @@ def test_legacy_report_without_image_path_migrates_evidence_metadata(
         assert row == (None,)
 
 
+def test_screenshot_repository_rejects_pathless_new_evidence(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "pathless-new-evidence.db")
+    evidence = VisualEvidence(image_path=None)
+    with pytest.raises(ValueError, match="new screenshot evidence requires an image_path"):
+        ScreenshotRepository().save(evidence)
+
+
 def test_screenshot_repository_migrates_legacy_not_null_path_schema(
     tmp_path, monkeypatch
 ) -> None:

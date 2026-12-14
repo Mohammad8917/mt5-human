@@ -119,6 +119,7 @@ class AnalysisRepository:
                 evidence_id = self._screenshot_repository.save(
                     legacy_evidence,
                     connection=connection,
+                    allow_missing_path=True,
                 )
 
             payload["evidence_id"] = evidence_id

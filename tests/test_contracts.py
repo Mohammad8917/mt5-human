@@ -250,6 +250,39 @@ def test_region_with_values(tmp_path: Path) -> None:
     assert evidence.region == region
 
 
+@pytest.mark.parametrize("region", [{}, "1,2,3,4", 123])
+def test_region_rejects_non_sequence_values(tmp_path: Path, region: object) -> None:
+    with pytest.raises(TypeError, match="region"):
+        VisualEvidence(image_path=tmp_path / "capture.png", region=region)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("region", [(1, 2, 3), (1, 2, 3, 4, 5), [1, 2, 3]])
+def test_region_rejects_invalid_lengths(tmp_path: Path, region: object) -> None:
+    with pytest.raises(ValueError, match="exactly four"):
+        VisualEvidence(image_path=tmp_path / "capture.png", region=region)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("member", [True, False, 1.5, "2", None])
+def test_region_rejects_non_exact_integer_members(
+    tmp_path: Path, member: object
+) -> None:
+    with pytest.raises(TypeError, match="four integers"):
+        VisualEvidence(
+            image_path=tmp_path / "capture.png",
+            region=(1, 2, member, 4),  # type: ignore[arg-type]
+        )
+
+
+def test_region_list_is_normalized_to_independent_tuple(tmp_path: Path) -> None:
+    source = [10, 20, 100, 200]
+    evidence = VisualEvidence(image_path=tmp_path / "capture.png", region=source)
+    source[0] = 999
+    source.append(300)
+
+    assert evidence.region == (10, 20, 100, 200)
+    assert type(evidence.region) is tuple
+
+
 def test_evidence_immutability(tmp_path: Path) -> None:
     evidence = VisualEvidence(image_path=tmp_path / "capture.png")
     with pytest.raises(FrozenInstanceError):

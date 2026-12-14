@@ -1,5 +1,7 @@
 name: CI
 
+# The acceptance run records every pytest skip reason and exact toolchain version.
+
 on:
   pull_request:
   push:

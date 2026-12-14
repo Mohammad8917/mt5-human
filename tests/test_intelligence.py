@@ -1,12 +1,14 @@
 """Tests for immutable evidence-backed analysis reports.
 
 Responsibility: Verify AnalysisReport structure, serialization, and public exports.
+Dependencies: dataclasses; datetime; pathlib; pytest; mt5_human.contracts.evidence; mt5_human.contracts.observations; mt5_human.intelligence; mt5_human.intelligence.reasoning; mt5_human.intelligence.reasoning.analysis_report
 Version: v1.00
-Python: 3.13.17+
+Python: 3.13.17
+Author: hasanzadeh
 """
 
 from dataclasses import FrozenInstanceError
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -78,7 +80,7 @@ def test_to_dict_contains_expected_top_level_fields(
 
     result = report.to_dict()
 
-    assert set(result) == {"observations", "evidence", "conclusion", "timestamp"}
+    assert set(result) == {"observations", "evidence", "conclusion", "timestamp", "evidence_id"}
 
 
 def test_to_dict_serializes_observation_fields(
@@ -95,7 +97,7 @@ def test_to_dict_serializes_observation_fields(
     assert result["observations"] == [
         {
             "source": "ocr:mt5-window",
-            "timestamp": report_timestamp.isoformat(),
+            "timestamp": report_timestamp.replace(tzinfo=UTC).isoformat(),
             "confidence": 0.93,
             "data": {"texts": ["EURUSD", "M15"], "symbol": "EURUSD"},
         }
@@ -114,7 +116,16 @@ def test_to_dict_serializes_conclusion_and_timestamp(
     result = report.to_dict()
 
     assert result["conclusion"] == "EURUSD chart detected."
-    assert result["timestamp"] == report_timestamp.isoformat()
+    assert result["timestamp"] == report_timestamp.replace(tzinfo=UTC).isoformat()
+
+
+def test_to_dict_serializes_evidence_id() -> None:
+    report = AnalysisReport(
+        observations=(),
+        conclusion="Linked evidence.",
+        evidence_id=42,
+    )
+    assert report.to_dict()["evidence_id"] == 42
 
 
 def test_to_dict_represents_missing_evidence_as_none(

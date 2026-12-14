@@ -268,10 +268,6 @@ def test_ocr_success_with_text_has_explicit_status(
         lambda *args, **kwargs: {
             "text": ["EURUSD"],
             "conf": ["95"],
-            "left": [1],
-            "top": [1],
-            "width": [10],
-            "height": [10],
         },
     )
 
@@ -306,6 +302,29 @@ def test_ocr_engine_success_without_text_has_explicit_status(
     assert calls == 2
     assert result.data["status"] == "success_without_text"
     assert result.data["texts"] == []
+
+
+def test_ocr_rejects_geometry_outside_source_image(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    image_path = tmp_path / "invalid-geometry.png"
+    fixture = Image.new("RGB", (20, 20), "white")
+    ImageDraw.Draw(fixture).point((2, 2), fill="black")
+    fixture.save(image_path)
+    monkeypatch.setattr(
+        "mt5_human.vision.text_recognition.pytesseract.image_to_data",
+        lambda *args, **kwargs: {
+            "text": ["EURUSD"],
+            "conf": ["95"],
+            "left": [19],
+            "top": [0],
+            "width": [2],
+            "height": [1],
+        },
+    )
+    with pytest.raises(OCRResultError, match="outside the source image"):
+        TextRecognition().extract_text(image_path, lang="eng")
 
 
 def test_invalid_confidence_threshold_returns_failure(tmp_path: Path) -> None:

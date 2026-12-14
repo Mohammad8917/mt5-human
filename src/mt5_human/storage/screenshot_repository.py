@@ -96,6 +96,11 @@ class ScreenshotRepository:
         if not connection.in_transaction:
             raise RuntimeError("shared repository connection must be in an active transaction")
 
+    def ensure_schema(self, connection: sqlite3.Connection) -> None:
+        """Prepare this repository's schema inside the caller's active transaction."""
+        self._require_shared_transaction(connection)
+        self._ensure_table(connection)
+
     def save(
         self,
         evidence: VisualEvidence,
@@ -143,10 +148,26 @@ class ScreenshotRepository:
         if evidence_id <= 0:
             raise ValueError("evidence_id must be positive")
 
-    def get_by_id(self, evidence_id: int) -> VisualEvidence | None:
-        """Return screenshot evidence by ID, or None when it does not exist."""
+    def get_by_id(
+        self,
+        evidence_id: int,
+        *,
+        connection: sqlite3.Connection | None = None,
+    ) -> VisualEvidence | None:
+        """Return screenshot evidence, optionally reading inside a shared transaction."""
         self._validate_id(evidence_id)
-        with database.transaction() as connection:
+        if connection is None:
+            with database.transaction() as owned_connection:
+                self._ensure_table(owned_connection)
+                row = owned_connection.execute(
+                    """
+                    SELECT image_path, timestamp, region, integrity_hash
+                    FROM screenshot_evidence WHERE id = ?
+                    """,
+                    (evidence_id,),
+                ).fetchone()
+        else:
+            self._require_shared_transaction(connection)
             self._ensure_table(connection)
             row = connection.execute(
                 """

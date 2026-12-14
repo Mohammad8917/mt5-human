@@ -1,7 +1,7 @@
 """SQLite repository for analysis reports and relational screenshot evidence.
 
 Responsibility: Persist immutable reports with validated foreign-key evidence links.
-Dependencies: datetime; json; sqlite3; typing; mt5_human.contracts.evidence; mt5_human.contracts.observations; mt5_human.contracts.time; mt5_human.intelligence.reasoning.analysis_report; mt5_human.storage.database; mt5_human.storage.screenshot_repository
+Dependencies: datetime; json; pathlib; sqlite3; typing; mt5_human.contracts.evidence; mt5_human.contracts.observations; mt5_human.contracts.time; mt5_human.intelligence.reasoning.analysis_report; mt5_human.storage.database; mt5_human.storage.screenshot_repository
 Version: v1.00
 Python: 3.13.17
 Author: hasanzadeh
@@ -10,6 +10,7 @@ Author: hasanzadeh
 import json
 import sqlite3
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 from mt5_human.contracts.evidence import VisualEvidence
@@ -81,10 +82,10 @@ class AnalysisRepository:
                 )
             evidence_id = payload.get("evidence_id")
             if evidence_id is not None:
-                existing = connection.execute(
-                    "SELECT 1 FROM screenshot_evidence WHERE id = ?",
-                    (evidence_id,),
-                ).fetchone()
+                existing = self._screenshot_repository.get_by_id(
+                    evidence_id,
+                    connection=connection,
+                )
                 if existing is None and evidence_data is None:
                     raise ValueError(
                         f"Legacy report {report_id} references missing evidence {evidence_id}"
@@ -94,22 +95,31 @@ class AnalysisRepository:
 
             if evidence_data is not None and evidence_id is None:
                 evidence_timestamp = self._normalized_timestamp(evidence_data["timestamp"])
-                cursor = connection.execute(
-                    """
-                    INSERT INTO screenshot_evidence (
-                        image_path, timestamp, region, integrity_hash
-                    ) VALUES (?, ?, ?, ?)
-                    """,
+                region_data = evidence_data.get("region")
+                region = (
                     (
-                        evidence_data.get("image_path"),
-                        evidence_timestamp,
-                        json.dumps(evidence_data.get("region")),
-                        evidence_data.get("integrity_hash"),
-                    ),
+                        int(region_data[0]),
+                        int(region_data[1]),
+                        int(region_data[2]),
+                        int(region_data[3]),
+                    )
+                    if region_data is not None
+                    else None
                 )
-                evidence_id = cursor.lastrowid
-                if evidence_id is None:
-                    raise RuntimeError("SQLite did not return a migrated evidence ID")
+                legacy_evidence = VisualEvidence(
+                    image_path=(
+                        Path(evidence_data["image_path"])
+                        if evidence_data.get("image_path") is not None
+                        else None
+                    ),
+                    timestamp=datetime.fromisoformat(evidence_timestamp),
+                    region=region,
+                    integrity_hash=evidence_data.get("integrity_hash"),
+                )
+                evidence_id = self._screenshot_repository.save(
+                    legacy_evidence,
+                    connection=connection,
+                )
 
             payload["evidence_id"] = evidence_id
             connection.execute(
@@ -135,7 +145,7 @@ class AnalysisRepository:
 
     def _ensure_table(self, connection: sqlite3.Connection) -> None:
         """Create the current schema or migrate older JSON-only report tables."""
-        self._screenshot_repository._ensure_table(connection)
+        self._screenshot_repository.ensure_schema(connection)
         foreign_keys_enabled = connection.execute("PRAGMA foreign_keys").fetchone()
         if foreign_keys_enabled != (1,):
             raise RuntimeError("AnalysisRepository requires SQLite foreign keys enabled")
@@ -198,22 +208,19 @@ class AnalysisRepository:
                     connection=connection,
                 )
             else:
-                stored = connection.execute(
-                    """
-                    SELECT image_path, timestamp, region, integrity_hash
-                    FROM screenshot_evidence WHERE id = ?
-                    """,
-                    (evidence_id,),
-                ).fetchone()
+                stored = self._screenshot_repository.get_by_id(
+                    evidence_id,
+                    connection=connection,
+                )
                 if stored is None:
                     raise ValueError(f"evidence_id {evidence_id} does not exist")
-                if self._screenshot_repository._row_to_evidence(stored) != report.evidence:
+                if stored != report.evidence:
                     raise ValueError("report evidence does not match its evidence_id")
         elif evidence_id is not None:
-            exists = connection.execute(
-                "SELECT 1 FROM screenshot_evidence WHERE id = ?",
-                (evidence_id,),
-            ).fetchone()
+            exists = self._screenshot_repository.get_by_id(
+                evidence_id,
+                connection=connection,
+            )
             if exists is None:
                 raise ValueError(f"evidence_id {evidence_id} does not exist")
 
@@ -263,19 +270,16 @@ class AnalysisRepository:
 
         evidence = None
         if relational_evidence_id is not None:
-            row = connection.execute(
-                """
-                SELECT image_path, timestamp, region, integrity_hash
-                FROM screenshot_evidence WHERE id = ?
-                """,
-                (relational_evidence_id,),
-            ).fetchone()
-            if row is None:
+            stored_evidence = self._screenshot_repository.get_by_id(
+                relational_evidence_id,
+                connection=connection,
+            )
+            if stored_evidence is None:
                 raise RuntimeError(
                     f"Report references missing screenshot evidence {relational_evidence_id}"
                 )
             if payload.get("evidence") is not None:
-                evidence = self._screenshot_repository._row_to_evidence(row)
+                evidence = stored_evidence
 
         return AnalysisReport(
             observations=observations,

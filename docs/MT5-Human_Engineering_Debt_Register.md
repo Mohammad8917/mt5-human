@@ -39,9 +39,9 @@
 ## شواهد تکمیلی Stage 0 — بررسی GitHub در 2026-12-14
 
 ### GOV-001 — وضعیت دسترسی و حفاظت شاخه
-- درخواست خواندن `GET /repos/Mohammad8917/mt5-human/branches/main/protection` با اتصال GitHub فعلی با پاسخ `403 Resource not accessible by integration` رد شد؛ این پاسخ محدودیت دسترسی Integration را نشان می‌دهد و به‌تنهایی اثبات `protected: false` نیست.
-- درخواست فهرست Rulesets با موفقیت پاسخ `[]` داد؛ در نتیجه هیچ Ruleset قابل مشاهده‌ای از این اتصال برنگشت.
-- گزارش ممیزی مدیر پروژه وضعیت `main protected: false` را اعلام کرده است؛ اما به دلیل 403، من آن مقدار را مستقلاً از endpoint حفاظت تأیید نکرده‌ام.
+- Branch metadata endpoint برای `main` مقدار صریح `protected: false` برگرداند؛ بنابراین غیرفعال بودن حفاظت شاخه به‌طور مستقل تأیید شد. SHA فعلی `main`: `af3a814991479c5b3d1ab2a1316a217a095834bd`.
+- درخواست فهرست Rulesets با موفقیت پاسخ `[]` داد؛ هیچ Ruleset در پاسخ GitHub موجود نبود.
+- درخواست جزئیات `GET /branches/main/protection` با اتصال فعلی پاسخ `403 Resource not accessible by integration` داد؛ جزئیات پیکربندی protection قابل خواندن نیست، اما فیلد branch metadata به‌صراحت `protected: false` است.
 - **تصمیم:** GOV-001 باز می‌ماند. برای فعال‌سازی و اثبات protection، دسترسی مدیریتی مخزن و read-back موفق تنظیمات لازم است. هیچ تغییری در تنظیمات یا `main` انجام نشده است.
 
 ### BRANCH-001 — مقایسه PR #3 و PR #4

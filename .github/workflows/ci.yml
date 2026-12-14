@@ -61,6 +61,7 @@ jobs:
       # Keep this output when changing pytest options.
       # Integration acceptance also exercises SQLite rollback and schema migrations.
       # Contract timestamps remain UTC in storage and convert only when rendered.
+      # Keep UTC assertions synchronized with all legacy report serialization tests.
       - name: Run test suite
         run: uv run python -m pytest -q -rs
 

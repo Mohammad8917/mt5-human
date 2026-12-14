@@ -596,10 +596,12 @@ def test_transaction_reports_rollback_failure_and_closes_connection(
         "get_connection",
         lambda: RollbackFailingConnection(real_get_connection()),  # type: ignore[arg-type]
     )
-    with pytest.raises(database.TransactionRollbackError, match="rollback also failed"):
-        with database.transaction() as connection:
-            connection.execute("INSERT INTO transaction_probe VALUES (1)")
-            raise RuntimeError("injected operation failure")
+    with (
+        pytest.raises(database.TransactionRollbackError, match="rollback also failed"),
+        database.transaction() as connection,
+    ):
+        connection.execute("INSERT INTO transaction_probe VALUES (1)")
+        raise RuntimeError("injected operation failure")
 
     with sqlite3.connect(database_path) as independent:
         assert independent.execute(

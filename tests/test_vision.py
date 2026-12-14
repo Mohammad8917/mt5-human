@@ -21,9 +21,9 @@ from mt5_human.vision.coordinate_mapper import CoordinateMapper
 from mt5_human.vision.image_preprocessor import ImagePreprocessor
 from mt5_human.vision.text_recognition import (
     OCRConfigurationError,
+    OCREngineUnavailableError,
     OCRExecutionError,
     OCRInputError,
-    OCREngineUnavailableError,
     OCRResultError,
     TextRecognition,
 )

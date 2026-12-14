@@ -9,8 +9,8 @@ Author: hasanzadeh
 
 import sqlite3
 from contextlib import contextmanager
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Iterator
 
 DATABASE_PATH = Path("data/database/mt5.db")
 

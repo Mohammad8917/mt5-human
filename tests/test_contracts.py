@@ -10,8 +10,8 @@ Author: hasanzadeh
 import json
 from dataclasses import FrozenInstanceError
 from datetime import UTC, datetime, timedelta, timezone
-from zoneinfo import ZoneInfo
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 

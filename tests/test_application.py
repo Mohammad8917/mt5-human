@@ -17,10 +17,10 @@ from mt5_human.core.application import Application
 from mt5_human.core.lifecycle import Lifecycle
 from mt5_human.core.observation_pipeline import ObservationPipeline
 from mt5_human.core.state_manager import AppState, StateManager
-from mt5_human.interface.dashboard import Dashboard
 from mt5_human.desktop.desktop_state import DesktopState
 from mt5_human.desktop.window_manager import WindowInfo
 from mt5_human.intelligence.reasoning.analysis_report import AnalysisReport
+from mt5_human.interface.dashboard import Dashboard
 from mt5_human.storage import database
 from mt5_human.storage.analysis_repository import AnalysisRepository
 from mt5_human.storage.observation_repository import ObservationRepository

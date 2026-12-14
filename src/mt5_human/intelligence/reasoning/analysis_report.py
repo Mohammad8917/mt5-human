@@ -10,10 +10,9 @@ Author: hasanzadeh
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
-from mt5_human.contracts.time import normalize_utc
-
 from mt5_human.contracts.evidence import VisualEvidence
 from mt5_human.contracts.observations import Observation
+from mt5_human.contracts.time import normalize_utc
 
 
 @dataclass(frozen=True)

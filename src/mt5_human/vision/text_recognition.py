@@ -173,9 +173,15 @@ class TextRecognition:
             if not text:
                 continue
             raw_count += 1
+            if isinstance(raw_confidence, bool) or not isinstance(
+                raw_confidence, (str, int, float)
+            ):
+                raise OCRResultError(
+                    "OCR confidence values must be strings or real numbers"
+                )
             try:
                 confidence = float(raw_confidence) / 100.0
-            except (TypeError, ValueError) as error:
+            except ValueError as error:
                 raise OCRResultError("OCR confidence values must be numeric") from error
             if not isfinite(confidence):
                 raise OCRResultError("OCR confidence values must be finite")

@@ -1,7 +1,7 @@
 """Tests for the Observation and VisualEvidence contracts.
 
 Responsibility: Verify only the Observation and VisualEvidence data contracts.
-Dependencies: dataclasses; datetime; json; mt5_human.contracts.evidence; mt5_human.contracts.observations; pathlib; pytest
+Dependencies: dataclasses; datetime; json; mt5_human.contracts.evidence; mt5_human.contracts.observations; pathlib; pytest; zoneinfo
 Version: v1.00
 Python: 3.13.17
 Author: hasanzadeh
@@ -9,7 +9,8 @@ Author: hasanzadeh
 
 import json
 from dataclasses import FrozenInstanceError
-from datetime import datetime
+from datetime import UTC, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 from pathlib import Path
 
 import pytest
@@ -25,7 +26,7 @@ def test_valid_observation() -> None:
         source="screen", timestamp=timestamp, confidence=0.85, data=data
     )
     assert observation.source == "screen"
-    assert observation.timestamp == timestamp
+    assert observation.timestamp == timestamp.replace(tzinfo=UTC)
     assert observation.confidence == 0.85
     assert observation.data == data
     assert observation.data is not data
@@ -171,6 +172,38 @@ def test_to_dict_returns_detached_mutable_json_data() -> None:
     exported = observation.to_dict()
     exported["data"]["nested"]["items"].append("b")
     assert observation.data["nested"]["items"] == ["a"]
+
+
+
+def test_naive_observation_timestamp_is_interpreted_as_utc() -> None:
+    naive = datetime(2026, 12, 14, 12, 0)
+    observation = Observation(source="screen", timestamp=naive)
+    assert observation.timestamp == naive.replace(tzinfo=UTC)
+    assert observation.timestamp.utcoffset() == timedelta(0)
+
+
+def test_offset_observation_timestamp_is_normalized_to_utc() -> None:
+    offset = timezone(timedelta(hours=5, minutes=30))
+    local = datetime(2026, 12, 14, 12, 0, tzinfo=offset)
+    observation = Observation(source="screen", timestamp=local)
+    assert observation.timestamp == datetime(2026, 12, 14, 6, 30, tzinfo=UTC)
+
+
+def test_dst_boundary_timestamps_normalize_without_losing_instant() -> None:
+    eastern = ZoneInfo("America/New_York")
+    before = datetime(2026, 3, 8, 1, 30, tzinfo=eastern)
+    after = datetime(2026, 3, 8, 3, 30, tzinfo=eastern)
+    assert Observation(source="screen", timestamp=before).timestamp == datetime(
+        2026, 3, 8, 6, 30, tzinfo=UTC
+    )
+    assert Observation(source="screen", timestamp=after).timestamp == datetime(
+        2026, 3, 8, 7, 30, tzinfo=UTC
+    )
+
+
+def test_visual_evidence_default_timestamp_is_utc_aware(tmp_path: Path) -> None:
+    evidence = VisualEvidence(image_path=tmp_path / "capture.png")
+    assert evidence.timestamp.tzinfo is UTC
 
 
 def test_nonexistent_file(tmp_path: Path) -> None:

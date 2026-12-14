@@ -1,7 +1,7 @@
 """Observation data contract.
 
 Responsibility: Define the immutable Observation data structure.
-Dependencies: collections.abc; dataclasses; datetime; math; types; typing
+Dependencies: collections.abc; dataclasses; datetime; math; types; typing; mt5_human.contracts.time
 Version: v1.00
 Python: 3.13.17
 Author: hasanzadeh
@@ -9,10 +9,12 @@ Author: hasanzadeh
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from math import isfinite
 from types import MappingProxyType
 from typing import Any, cast
+
+from mt5_human.contracts.time import normalize_utc
 
 _MISSING = object()
 _MISSING_TIMESTAMP: datetime = cast(datetime, _MISSING)
@@ -85,7 +87,7 @@ class Observation:
         data: dict[str, Any] = _MISSING_DATA,
     ) -> None:
         """Validate inputs and retain a detached, recursively immutable data copy."""
-        resolved_timestamp = datetime.now() if timestamp is _MISSING else timestamp
+        resolved_timestamp = datetime.now(UTC) if timestamp is _MISSING else normalize_utc(timestamp)
         resolved_data = {} if data is _MISSING else data
 
         if not isinstance(source, str) or not source.strip():

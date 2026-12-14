@@ -1,13 +1,14 @@
 """Tests for SQLite storage components.
 
 Responsibility: Verify SQLite connections and evidence repository behavior.
-Dependencies: datetime; mt5_human.contracts.evidence; mt5_human.contracts.observations; mt5_human.intelligence.reasoning.analysis_report; mt5_human.storage; mt5_human.storage.analysis_repository; mt5_human.storage.observation_repository; mt5_human.storage.screenshot_repository; pathlib; pytest; sqlite3; unittest.mock
+Dependencies: datetime; mt5_human.contracts.evidence; mt5_human.contracts.observations; mt5_human.intelligence.reasoning.analysis_report; mt5_human.storage; mt5_human.storage.analysis_repository; mt5_human.storage.observation_repository; mt5_human.storage.screenshot_repository; pathlib; pytest; sqlite3; unittest.mock; dataclasses
 Version: v1.00
 Python: 3.13.17
 Author: hasanzadeh
 """
 
 import sqlite3
+from dataclasses import FrozenInstanceError
 from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -121,6 +122,7 @@ def test_data_json_serialization(tmp_path, monkeypatch) -> None:
 
     assert restored is not None
     assert restored.to_dict()["data"] == data
+    assert restored.data == data
 
 
 def test_save_screenshot_evidence(tmp_path, monkeypatch) -> None:
@@ -383,6 +385,56 @@ def test_repository_get_by_id_rejects_non_positive_ids(invalid_id: int) -> None:
         with pytest.raises(ValueError, match=parameter_name):
             repository.get_by_id(invalid_id)
 
+
+
+
+def test_analysis_report_observations_are_immutable_snapshots() -> None:
+    first = Observation(source="ocr", data={"symbol": "XAUUSD"})
+    second = Observation(source="chart_reader", data={"timeframe": "M5"})
+    source = [first]
+    report = AnalysisReport(observations=source, conclusion="review")
+    source.append(second)
+    assert report.observations == (first,)
+    with pytest.raises(FrozenInstanceError):
+        report.observations = (second,)  # type: ignore[misc]
+
+
+@pytest.mark.parametrize("items", [[None], ["not an observation"], [object()]])
+def test_analysis_report_rejects_non_observation_items(items: list[object]) -> None:
+    with pytest.raises(TypeError, match="only Observation"):
+        AnalysisReport(observations=items, conclusion="invalid")  # type: ignore[arg-type]
+
+
+def test_analysis_report_serialization_returns_detached_snapshot() -> None:
+    observation = Observation(source="ocr", data={"nested": {"labels": ["M5"]}})
+    report = AnalysisReport(observations=[observation], conclusion="review")  # type: ignore[arg-type]
+    exported = report.to_dict()
+    exported["observations"][0]["data"]["nested"]["labels"].append("H1")  # type: ignore[index,union-attr]
+    assert report.observations[0].data == {"nested": {"labels": ["M5"]}}
+
+
+def test_observation_repository_round_trip_keeps_utc_timezone(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "utc-observation.db")
+    repository = ObservationRepository()
+    naive = datetime(2026, 12, 14, 12, 0)
+    observation = Observation(source="ocr", timestamp=naive)
+    restored = repository.get_by_id(repository.save(observation))
+    assert restored is not None
+    assert restored.timestamp == naive.replace(tzinfo=UTC)
+
+
+def test_screenshot_repository_round_trip_keeps_utc_timezone(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "utc-evidence.db")
+    repository = ScreenshotRepository()
+    naive = datetime(2026, 12, 14, 12, 0)
+    evidence = VisualEvidence(image_path=Path("chart.png"), timestamp=naive)
+    restored = repository.get_by_id(repository.save(evidence))
+    assert restored is not None
+    assert restored.timestamp == naive.replace(tzinfo=UTC)
 
 
 def test_restored_observation_data_remains_deeply_immutable(

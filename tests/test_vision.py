@@ -88,11 +88,9 @@ def test_ocr_success(tmp_path: Path) -> None:
 
 
 def test_ocr_nonexistent_file(tmp_path: Path) -> None:
-    """A missing image returns a zero-confidence observation."""
-    result = TextRecognition().extract_text(tmp_path / "missing.png")
-
-    assert result.confidence == 0.0
-    assert result.data == {"texts": [], "raw_count": 0}
+    """A missing image is reported as an input failure."""
+    with pytest.raises(OCRInputError, match="valid image"):
+        TextRecognition().extract_text(tmp_path / "missing.png")
 
 
 def test_ocr_empty_image(tmp_path: Path) -> None:
@@ -128,7 +126,7 @@ def test_uniform_image_skips_tesseract(
     result = TextRecognition().extract_text(image_path, lang="eng")
 
     assert result.confidence == 0.0
-    assert result.data == {"texts": [], "raw_count": 0}
+    assert result.data == {"status": "success_without_text", "texts": [], "raw_count": 0}
 
 
 def test_confidence_threshold_filters(
@@ -225,7 +223,7 @@ def test_observation_data_structure(tmp_path: Path) -> None:
 
     result = TextRecognition().extract_text(image_path)
 
-    assert set(result.data) == {"texts", "raw_count"}
+    assert set(result.data) == {"status", "texts", "raw_count"}
     assert isinstance(result.data["texts"], list)
     assert isinstance(result.data["raw_count"], int)
 
@@ -251,15 +249,70 @@ def test_ocr_persian_language(tmp_path: Path) -> None:
 
 
 def test_invalid_confidence_threshold_returns_failure(tmp_path: Path) -> None:
-    """An out-of-range confidence threshold is reported as an OCR failure."""
+    """Invalid OCR settings raise a typed configuration error."""
     image_path = tmp_path / "invalid-threshold.png"
     Image.new("RGB", (100, 50), "white").save(image_path)
+    with pytest.raises(OCRConfigurationError, match="confidence_threshold"):
+        TextRecognition().extract_text(image_path, confidence_threshold=1.5)
 
-    result = TextRecognition().extract_text(image_path, confidence_threshold=1.5)
 
-    assert result.confidence == 0.0
-    assert result.data == {"texts": [], "raw_count": 0}
+@pytest.mark.parametrize("threshold", [float("nan"), float("inf"), -0.01, 1.01, True])
+def test_ocr_rejects_invalid_confidence_boundaries(threshold: object) -> None:
+    with pytest.raises(OCRConfigurationError, match="confidence_threshold"):
+        TextRecognition().extract_text(Path("unused.png"), confidence_threshold=threshold)  # type: ignore[arg-type]
 
+
+@pytest.mark.parametrize("lang", ["", "   ", None, 1])
+def test_ocr_rejects_invalid_language_before_opening_image(lang: object) -> None:
+    with pytest.raises(OCRConfigurationError, match="lang"):
+        TextRecognition().extract_text(Path("unused.png"), lang=lang)  # type: ignore[arg-type]
+
+
+def test_ocr_rejects_corrupt_image(tmp_path: Path) -> None:
+    image_path = tmp_path / "corrupt.png"
+    image_path.write_bytes(b"not an image")
+    with pytest.raises(OCRInputError, match="valid image"):
+        TextRecognition().extract_text(image_path)
+
+
+def test_ocr_reports_unavailable_engine(tmp_path: Path, monkeypatch) -> None:
+    image_path = tmp_path / "engine.png"
+    image = Image.new("RGB", (30, 20), "white")
+    ImageDraw.Draw(image).point((2, 2), fill="black")
+    image.save(image_path)
+    from pytesseract.pytesseract import TesseractNotFoundError
+    monkeypatch.setattr(
+        "mt5_human.vision.text_recognition.pytesseract.image_to_data",
+        lambda **kwargs: (_ for _ in ()).throw(TesseractNotFoundError()),
+    )
+    with pytest.raises(OCREngineUnavailableError):
+        TextRecognition().extract_text(image_path)
+
+
+def test_ocr_reports_engine_execution_failure(tmp_path: Path, monkeypatch) -> None:
+    image_path = tmp_path / "execution.png"
+    image = Image.new("RGB", (30, 20), "white")
+    ImageDraw.Draw(image).point((2, 2), fill="black")
+    image.save(image_path)
+    monkeypatch.setattr(
+        "mt5_human.vision.text_recognition.pytesseract.image_to_data",
+        lambda **kwargs: (_ for _ in ()).throw(RuntimeError("engine crash")),
+    )
+    with pytest.raises(OCRExecutionError, match="processing failed"):
+        TextRecognition().extract_text(image_path)
+
+
+def test_ocr_rejects_invalid_engine_output(tmp_path: Path, monkeypatch) -> None:
+    image_path = tmp_path / "output.png"
+    image = Image.new("RGB", (30, 20), "white")
+    ImageDraw.Draw(image).point((2, 2), fill="black")
+    image.save(image_path)
+    monkeypatch.setattr(
+        "mt5_human.vision.text_recognition.pytesseract.image_to_data",
+        lambda **kwargs: {"text": ["EURUSD"], "conf": []},
+    )
+    with pytest.raises(OCRResultError, match="lengths must match"):
+        TextRecognition().extract_text(image_path)
 
 def test_tesseract_path_is_configurable(monkeypatch: pytest.MonkeyPatch) -> None:
     """An explicit executable path is passed to pytesseract configuration."""
@@ -568,27 +621,23 @@ def test_ocr_rejects_invalid_language_configuration(
     tmp_path: Path,
     language: object,
 ) -> None:
-    """Invalid language settings return an empty observation without OCR."""
+    """Invalid language settings raise before OCR or image decoding."""
     image_path = tmp_path / "invalid-language.png"
     Image.new("RGB", (20, 20), "white").save(image_path)
-
-    result = TextRecognition().extract_text(
-        image_path,
-        lang=language,  # type: ignore[arg-type]
-    )
-
-    assert result.source == "ocr:invalid-language.png"
-    assert result.confidence == 0.0
-    assert result.data == {"texts": [], "raw_count": 0}
+    with pytest.raises(OCRConfigurationError, match="lang"):
+        TextRecognition().extract_text(
+            image_path,
+            lang=language,  # type: ignore[arg-type]
+        )
 
 
 @pytest.mark.parametrize("raw_confidence", [None, "not-a-number"])
-def test_ocr_skips_tokens_with_unparseable_confidence(
+def test_ocr_rejects_unparseable_confidence_output(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     raw_confidence: object,
 ) -> None:
-    """Tokens with malformed confidence values are counted but not accepted."""
+    """Malformed confidence values are rejected as invalid OCR output."""
     image_path = tmp_path / "invalid-confidence.png"
     fixture = Image.new("RGB", (100, 50), "white")
     ImageDraw.Draw(fixture).point((10, 10), fill="black")
@@ -608,20 +657,14 @@ def test_ocr_skips_tokens_with_unparseable_confidence(
         "mt5_human.vision.text_recognition.pytesseract.image_to_data",
         fake_image_to_data,
     )
+    with pytest.raises(OCRResultError, match="confidence values must be numeric"):
+        TextRecognition().extract_text(
+            image_path,
+            confidence_threshold=0.5,
+            lang="eng",
+        )
 
-    result = TextRecognition().extract_text(
-        image_path,
-        confidence_threshold=0.5,
-        lang="eng",
-    )
 
-    assert result.data == {"texts": [], "raw_count": 1}
-    assert result.confidence == 0.0
-
-@pytest.mark.parametrize(
-    "image_size",
-    [(True, 300), (400, "300")],
-)
 def test_coordinate_mapper_rejects_non_integer_image_dimensions(
     image_size: tuple[object, object],
 ) -> None:

@@ -1,7 +1,7 @@
 """Extract text from images with Tesseract OCR.
 
 Responsibility: Perform optical character recognition on image files only.
-Dependencies: PIL; logging; mt5_human.contracts.observations; mt5_human.vision.image_preprocessor; pathlib; pytesseract; pytesseract.pytesseract
+Dependencies: PIL; logging; mt5_human.contracts.observations; mt5_human.vision.image_preprocessor; pathlib; pytesseract; pytesseract.pytesseract; math
 Version: v1.00
 Python: 3.13.17
 Author: hasanzadeh
@@ -24,8 +24,24 @@ from mt5_human.vision.image_preprocessor import ImagePreprocessor
 logger = logging.getLogger(__name__)
 
 
+class OCRConfigurationError(ValueError):
+    """Raised when OCR options are invalid before image processing begins."""
+
+
+class OCRInputError(ValueError):
+    """Raised when the requested image cannot be opened or decoded."""
+
+
 class OCRExecutionError(RuntimeError):
     """Raised when the OCR engine cannot complete a recognition request."""
+
+
+class OCREngineUnavailableError(OCRExecutionError):
+    """Raised when the Tesseract executable cannot be found."""
+
+
+class OCRResultError(OCRExecutionError):
+    """Raised when Tesseract returns an invalid response structure."""
 
 
 class TextRecognition:
@@ -64,37 +80,43 @@ class TextRecognition:
         confidence_threshold: float = 0.5,
         lang: str = "fas+eng",
     ) -> Observation:
-        """Return recognized words meeting the requested confidence threshold."""
-        path = Path(image_path)
+        """Return OCR output or raise a typed error; never disguise failures as empty text."""
+        from math import isfinite
+
+        if (
+            isinstance(confidence_threshold, bool)
+            or not isinstance(confidence_threshold, (int, float))
+            or not isfinite(confidence_threshold)
+            or not 0.0 <= confidence_threshold <= 1.0
+        ):
+            raise OCRConfigurationError(
+                "confidence_threshold must be a finite number between 0.0 and 1.0"
+            )
+        if not isinstance(lang, str) or not lang.strip():
+            raise OCRConfigurationError("lang must be a non-empty language code")
+
+        try:
+            path = Path(image_path)
+        except (TypeError, ValueError) as error:
+            raise OCRInputError("image_path must identify a readable image") from error
         source = f"ocr:{path.name}"
 
         try:
-            if (
-                isinstance(confidence_threshold, bool)
-                or not isinstance(confidence_threshold, (int, float))
-                or not 0.0 <= confidence_threshold <= 1.0
-            ):
-                raise ValueError(
-                    "confidence_threshold must be between 0.0 and 1.0"
-                )
-            if not isinstance(lang, str) or not lang.strip():
-                raise ValueError("lang must be a non-empty language code")
-
             with Image.open(path) as source_image:
                 image = source_image.convert("RGB")
+        except (OSError, ValueError) as error:
+            raise OCRInputError(f"Unable to open a valid image: {path}") from error
 
-            # A uniform image contains no visual information to recognize.
-            # Check this before OCR so aggressive segmentation modes cannot
-            # turn blank backgrounds into hallucinated low-confidence tokens.
-            background = Image.new("RGB", image.size, image.getpixel((0, 0)))
-            if ImageChops.difference(image, background).getbbox() is None:
-                return Observation(
-                    source=source,
-                    confidence=0.0,
-                    data={"texts": [], "raw_count": 0},
-                )
+        # A uniform image is a successful recognition with no text, not a failure.
+        background = Image.new("RGB", image.size, image.getpixel((0, 0)))
+        if ImageChops.difference(image, background).getbbox() is None:
+            return Observation(
+                source=source,
+                confidence=0.0,
+                data={"status": "success_without_text", "texts": [], "raw_count": 0},
+            )
 
-            # Keep original evidence untouched; preprocess only the in-memory OCR image.
+        try:
             image = self._preprocessor.enhance_contrast(
                 self._preprocessor.to_grayscale(image)
             )
@@ -104,19 +126,13 @@ class TextRecognition:
                     threshold=self._binarization_threshold,
                 )
 
-            # PSM 6 is suitable for normal multi-line terminal regions.
-            # Some single-line RTL text (notably Persian) is not segmented
-            # by that mode at all. Retry with PSM 13 only when segmentation
-            # returns no non-empty tokens; do not discard valid first-pass OCR.
             result = pytesseract.image_to_data(
                 image,
                 lang=lang,
                 config="--oem 1 --psm 6",
                 output_type=Output.DICT,
             )
-            raw_texts = result.get("text", [])
-            raw_confidences = result.get("conf", [])
-
+            raw_texts, raw_confidences = self._validate_result(result)
             if not any(str(token).strip() for token in raw_texts):
                 result = pytesseract.image_to_data(
                     image,
@@ -124,87 +140,115 @@ class TextRecognition:
                     config="--oem 1 --psm 13",
                     output_type=Output.DICT,
                 )
-                raw_texts = result.get("text", [])
-                raw_confidences = result.get("conf", [])
-
-            texts: list[str] = []
-            accepted_confidences: list[float] = []
-            word_boxes: list[dict[str, object]] = []
-            raw_count = 0
-            box_fields = ("left", "top", "width", "height")
-            has_geometry = all(
-                field in result and len(result[field]) == len(raw_texts)
-                for field in box_fields
-            )
-
-            for index, (raw_text, raw_confidence) in enumerate(
-                zip(raw_texts, raw_confidences, strict=False)
-            ):
-                text = str(raw_text).strip()
-                if not text:
-                    continue
-
-                raw_count += 1
-                try:
-                    confidence = float(raw_confidence) / 100.0
-                except (TypeError, ValueError):
-                    continue
-
-                if confidence >= confidence_threshold and confidence >= 0.0:
-                    normalized_confidence = min(confidence, 1.0)
-                    texts.append(text)
-                    accepted_confidences.append(normalized_confidence)
-
-                    if has_geometry:
-                        try:
-                            left, top, width, height = (
-                                int(result[field][index]) for field in box_fields
-                            )
-                        except (TypeError, ValueError, IndexError):
-                            continue
-                        if (
-                            left >= 0
-                            and top >= 0
-                            and width > 0
-                            and height > 0
-                            and left + width <= image.width
-                            and top + height <= image.height
-                        ):
-                            word_boxes.append(
-                                {
-                                    "text": text,
-                                    "confidence": normalized_confidence,
-                                    "bbox": [left, top, width, height],
-                                }
-                            )
-
-            confidence = (
-                sum(accepted_confidences) / len(accepted_confidences)
-                if accepted_confidences
-                else 0.0
-            )
-            observation_data: dict[str, object] = {
-                "texts": texts,
-                "raw_count": raw_count,
-            }
-            if has_geometry:
-                observation_data["image_size"] = [image.width, image.height]
-                observation_data["word_boxes"] = word_boxes
-
-            return Observation(
-                source=source,
-                confidence=confidence,
-                data=observation_data,
-            )
-        except (TesseractError, TesseractNotFoundError) as error:
-            logger.exception("OCR engine failed for %s", path)
+                raw_texts, raw_confidences = self._validate_result(result)
+        except TesseractNotFoundError as error:
+            logger.exception("Tesseract executable is unavailable for %s", path)
+            raise OCREngineUnavailableError(
+                "Tesseract executable is not available"
+            ) from error
+        except TesseractError as error:
+            logger.exception("Tesseract failed for %s", path)
             raise OCRExecutionError(
                 f"OCR engine could not process image: {path.name}"
             ) from error
-        except (OSError, ValueError, TypeError) as error:
-            logger.error("Unable to prepare OCR input %s: %s", path, error)
-            return Observation(
-                source=source,
-                confidence=0.0,
-                data={"texts": [], "raw_count": 0},
-            )
+        except OCRResultError:
+            raise
+        except Exception as error:
+            logger.exception("OCR processing failed for %s", path)
+            raise OCRExecutionError(
+                f"OCR processing failed for image: {path.name}"
+            ) from error
+
+        texts: list[str] = []
+        accepted_confidences: list[float] = []
+        word_boxes: list[dict[str, object]] = []
+        raw_count = 0
+        box_fields = ("left", "top", "width", "height")
+        has_geometry = all(field in result for field in box_fields)
+
+        for index, (raw_text, raw_confidence) in enumerate(
+            zip(raw_texts, raw_confidences, strict=True)
+        ):
+            text = str(raw_text).strip()
+            if not text:
+                continue
+            raw_count += 1
+            try:
+                confidence = float(raw_confidence) / 100.0
+            except (TypeError, ValueError) as error:
+                raise OCRResultError("OCR confidence values must be numeric") from error
+            if not isfinite(confidence):
+                raise OCRResultError("OCR confidence values must be finite")
+
+            if confidence >= confidence_threshold and confidence >= 0.0:
+                normalized_confidence = min(confidence, 1.0)
+                texts.append(text)
+                accepted_confidences.append(normalized_confidence)
+
+                if has_geometry:
+                    try:
+                        left, top, width, height = (
+                            int(result[field][index]) for field in box_fields
+                        )
+                    except (TypeError, ValueError, IndexError) as error:
+                        raise OCRResultError("OCR geometry values must be integers") from error
+                    if (
+                        left < 0
+                        or top < 0
+                        or width <= 0
+                        or height <= 0
+                        or left + width > image.width
+                        or top + height > image.height
+                    ):
+                        raise OCRResultError("OCR geometry is outside the source image")
+                    word_boxes.append(
+                        {
+                            "text": text,
+                            "confidence": normalized_confidence,
+                            "bbox": [left, top, width, height],
+                        }
+                    )
+
+        confidence = (
+            sum(accepted_confidences) / len(accepted_confidences)
+            if accepted_confidences
+            else 0.0
+        )
+        observation_data: dict[str, object] = {
+            "status": "success_with_text" if texts else "success_without_text",
+            "texts": texts,
+            "raw_count": raw_count,
+        }
+        if has_geometry:
+            observation_data["image_size"] = [image.width, image.height]
+            observation_data["word_boxes"] = word_boxes
+
+        return Observation(
+            source=source,
+            confidence=confidence,
+            data=observation_data,
+        )
+
+    @staticmethod
+    def _validate_result(result: object) -> tuple[list[object], list[object]]:
+        """Validate the Tesseract response shape before interpreting its values."""
+        if not isinstance(result, dict):
+            raise OCRResultError("OCR output must be a dictionary")
+        raw_texts = result.get("text")
+        raw_confidences = result.get("conf")
+        if not isinstance(raw_texts, (list, tuple)) or not isinstance(
+            raw_confidences, (list, tuple)
+        ):
+            raise OCRResultError("OCR output must contain text and confidence sequences")
+        if len(raw_texts) != len(raw_confidences):
+            raise OCRResultError("OCR text and confidence lengths must match")
+        geometry_fields = ("left", "top", "width", "height")
+        present_geometry = [field in result for field in geometry_fields]
+        if any(present_geometry) and not all(present_geometry):
+            raise OCRResultError("OCR output contains incomplete geometry fields")
+        if all(present_geometry):
+            for field in geometry_fields:
+                values = result[field]
+                if not isinstance(values, (list, tuple)) or len(values) != len(raw_texts):
+                    raise OCRResultError("OCR geometry lengths must match text length")
+        return list(raw_texts), list(raw_confidences)

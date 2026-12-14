@@ -1,14 +1,16 @@
 """Immutable evidence-backed analysis report data contract.
 
 Responsibility: Define the AnalysisReport structure and its dictionary representation.
-Dependencies: dataclasses; datetime; mt5_human.contracts.evidence; mt5_human.contracts.observations
+Dependencies: dataclasses; datetime; mt5_human.contracts.evidence; mt5_human.contracts.observations; mt5_human.contracts.time
 Version: v1.00
 Python: 3.13.17
 Author: hasanzadeh
 """
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
+
+from mt5_human.contracts.time import normalize_utc
 
 from mt5_human.contracts.evidence import VisualEvidence
 from mt5_human.contracts.observations import Observation
@@ -21,7 +23,27 @@ class AnalysisReport:
     observations: tuple[Observation, ...]
     conclusion: str
     evidence: VisualEvidence | None = None
-    timestamp: datetime = field(default_factory=datetime.now)
+    timestamp: datetime = field(default_factory=lambda: datetime.now(UTC))
+    evidence_id: int | None = None
+
+    def __post_init__(self) -> None:
+        """Freeze and validate the report's observation collection and UTC time."""
+        if not isinstance(self.observations, (tuple, list)):
+            raise TypeError("observations must be a tuple or list of Observation")
+        observations = tuple(self.observations)
+        if any(not isinstance(item, Observation) for item in observations):
+            raise TypeError("observations must contain only Observation instances")
+        if self.evidence is not None and not isinstance(self.evidence, VisualEvidence):
+            raise TypeError("evidence must be a VisualEvidence instance or None")
+        if self.evidence_id is not None:
+            if isinstance(self.evidence_id, bool) or not isinstance(self.evidence_id, int):
+                raise TypeError("evidence_id must be an integer or None")
+            if self.evidence_id <= 0:
+                raise ValueError("evidence_id must be positive")
+        if not isinstance(self.timestamp, datetime):
+            raise TypeError("timestamp must be a datetime instance")
+        object.__setattr__(self, "observations", observations)
+        object.__setattr__(self, "timestamp", normalize_utc(self.timestamp))
 
     def to_dict(self) -> dict[str, object]:
         """Return a plain dictionary without performing I/O or analysis."""
@@ -45,6 +67,7 @@ class AnalysisReport:
         return {
             "observations": observations,
             "evidence": evidence,
+            "evidence_id": self.evidence_id,
             "conclusion": self.conclusion,
             "timestamp": self.timestamp.isoformat(),
         }

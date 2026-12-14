@@ -1,12 +1,15 @@
 """Visual evidence data contract.
 
 Responsibility: Define the immutable VisualEvidence data structure.
+Dependencies: datetime; pathlib; mt5_human.contracts.time
 Version: v1.00
 Python: 3.13.17+
 """
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
+
+from mt5_human.contracts.time import normalize_utc
 from pathlib import Path
 
 
@@ -15,9 +18,15 @@ class VisualEvidence:
     """Represent an image and its optional visual evidence metadata."""
 
     image_path: Path
-    timestamp: datetime = field(default_factory=datetime.now)
+    timestamp: datetime = field(default_factory=lambda: datetime.now(UTC))
     region: tuple[int, int, int, int] | None = None
     integrity_hash: str | None = None
+
+    def __post_init__(self) -> None:
+        """Normalize all timestamps to aware UTC at the contract boundary."""
+        if not isinstance(self.timestamp, datetime):
+            raise TypeError("timestamp must be a datetime instance")
+        object.__setattr__(self, "timestamp", normalize_utc(self.timestamp))
 
     def exists(self) -> bool:
         """Return whether the referenced image path exists."""

@@ -27,6 +27,8 @@ class AnalysisReport:
 
     def __post_init__(self) -> None:
         """Freeze and validate the report's observation collection and UTC time."""
+        if not isinstance(self.conclusion, str):
+            raise TypeError("conclusion must be a string")
         if not isinstance(self.observations, (tuple, list)):
             raise TypeError("observations must be a tuple or list of Observation")
         observations = tuple(self.observations)

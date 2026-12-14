@@ -63,6 +63,7 @@ jobs:
       # Contract timestamps remain UTC in storage and convert only when rendered.
       # Windows uses the locked tzdata package for deterministic DST coverage.
       # The final lint gate must remain green on both platforms.
+      # OCR confidence values are validated before coercion for strict typing.
       # Keep UTC assertions synchronized with all legacy report serialization tests.
       - name: Run test suite
         run: uv run python -m pytest -q -rs

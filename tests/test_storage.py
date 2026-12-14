@@ -753,6 +753,24 @@ def test_screenshot_repository_round_trip_keeps_utc_timezone(
     assert restored.timestamp == naive.replace(tzinfo=UTC)
 
 
+def test_screenshot_repository_round_trips_validated_region(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "region-round-trip.db")
+    repository = ScreenshotRepository()
+    evidence = VisualEvidence(
+        image_path=Path("capture.png"),
+        region=[10, 20, 640, 480],  # type: ignore[arg-type]
+    )
+
+    evidence_id = repository.save(evidence)
+    restored = repository.get_by_id(evidence_id)
+
+    assert restored is not None
+    assert restored.region == (10, 20, 640, 480)
+    assert type(restored.region) is tuple
+
+
 def test_restored_observation_data_remains_deeply_immutable(
     tmp_path, monkeypatch
 ) -> None:

@@ -11,6 +11,7 @@ import pytest
 
 from mt5_human.contracts.observations import Observation
 from mt5_human.core.observation_pipeline import ObservationPipeline
+from mt5_human.desktop.window_manager import WindowInfo
 from mt5_human.storage import database
 from mt5_human.storage.analysis_repository import AnalysisRepository
 from mt5_human.storage.observation_repository import ObservationRepository
@@ -145,3 +146,98 @@ def test_pipeline_reports_partial_or_missing_chart_labels(
     assert len(report.observations) == 2
     assert AnalysisRepository().get_all() == [report]
 
+
+
+def test_pipeline_maps_ocr_word_boxes_to_physical_screen_coordinates(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    image_path = tmp_path / "mt5.png"
+    image_path.write_bytes(b"fake-image-content")
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "mapped-pipeline.db")
+    window = WindowInfo(
+        title="MetaTrader 5",
+        left=-1600,
+        top=100,
+        width=1600,
+        height=900,
+        dpi_scale=1.5,
+    )
+
+    class FakeTextRecognition:
+        def extract_text(
+            self,
+            path: Path,
+            confidence_threshold: float,
+            lang: str,
+        ) -> Observation:
+            assert path == image_path
+            return Observation(
+                source="ocr:mt5.png",
+                confidence=0.95,
+                data={
+                    "texts": ["XAUUSD"],
+                    "raw_count": 1,
+                    "image_size": [800, 450],
+                    "word_boxes": [
+                        {
+                            "text": "XAUUSD",
+                            "confidence": 0.95,
+                            "bbox": [100, 50, 200, 100],
+                        }
+                    ],
+                },
+            )
+
+    pipeline = ObservationPipeline(
+        text_recognition=FakeTextRecognition()  # type: ignore[arg-type]
+    )
+    report = pipeline.process(image_path, window_info=window)
+
+    ocr_observation = report.observations[0]
+    assert ocr_observation.data["screen_coordinate_space"] == "physical_pixels"
+    assert ocr_observation.data["screen_boxes"] == [
+        {
+            "text": "XAUUSD",
+            "confidence": 0.95,
+            "bbox": [100, 50, 200, 100],
+            "screen_bbox": [-1400, 200, 400, 200],
+        }
+    ]
+    assert ObservationRepository().get_all() == list(report.observations)
+
+
+def test_pipeline_keeps_ocr_observation_when_window_geometry_is_not_supplied(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    image_path = tmp_path / "mt5.png"
+    image_path.write_bytes(b"fake-image-content")
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "unmapped-pipeline.db")
+    ocr_result = Observation(
+        source="ocr:mt5.png",
+        data={
+            "texts": ["XAUUSD"],
+            "raw_count": 1,
+            "image_size": [800, 450],
+            "word_boxes": [
+                {"text": "XAUUSD", "confidence": 0.95, "bbox": [10, 10, 40, 12]}
+            ],
+        },
+    )
+
+    class FakeTextRecognition:
+        def extract_text(
+            self,
+            path: Path,
+            confidence_threshold: float,
+            lang: str,
+        ) -> Observation:
+            return ocr_result
+
+    report = ObservationPipeline(
+        text_recognition=FakeTextRecognition()  # type: ignore[arg-type]
+    ).process(image_path)
+
+    assert report.observations[0] == ocr_result
+    assert "screen_boxes" not in report.observations[0].data

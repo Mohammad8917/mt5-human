@@ -1,25 +1,30 @@
-"""Command-line dashboard for the MT5 Human application.
+"""Read-only dashboard for stored MT5 visual observations and reports.
 
-Responsibility: Display the aggregate read-only application status summary.
+Responsibility: Route record-list and ID-based queries to their read-only panels.
 Version: v1.00
 Python: 3.13.17+
 """
 
+from mt5_human.contracts.evidence import VisualEvidence
+from mt5_human.contracts.observations import Observation
+from mt5_human.intelligence.reasoning.analysis_report import AnalysisReport
 from mt5_human.interface.analysis_panel import AnalysisPanel
 from mt5_human.interface.terminal_panel import TerminalPanel
 from mt5_human.storage.analysis_repository import AnalysisRepository
 from mt5_human.storage.observation_repository import ObservationRepository
+from mt5_human.storage.screenshot_repository import ScreenshotRepository
 
 
 class Dashboard:
-    """Render aggregate status and delegate detailed views to their panels."""
+    """Render aggregate status and delegate ID-based views to focused panels."""
 
     def __init__(
         self,
         observation_repository: ObservationRepository | None = None,
         analysis_repository: AnalysisRepository | None = None,
+        screenshot_repository: ScreenshotRepository | None = None,
     ) -> None:
-        """Initialize shared read-only repositories for summary and detail views."""
+        """Initialize read-only views over one shared repository graph."""
         self._observation_repository = (
             observation_repository
             if observation_repository is not None
@@ -29,6 +34,11 @@ class Dashboard:
             analysis_repository
             if analysis_repository is not None
             else AnalysisRepository()
+        )
+        self._screenshot_repository = (
+            screenshot_repository
+            if screenshot_repository is not None
+            else ScreenshotRepository()
         )
 
     def show_status(self) -> None:
@@ -45,13 +55,43 @@ class Dashboard:
         print(f"Analysis reports: {len(reports)}")
 
     def show_observations(self, limit: int = 10) -> None:
-        """Delegate detailed observation output to the terminal panel."""
-        TerminalPanel(self._observation_repository).show_recent_observations(
-            limit, empty_message="No observations available."
+        """Display recent observations with stable IDs."""
+        TerminalPanel(
+            self._observation_repository,
+            self._screenshot_repository,
+        ).show_recent_observations(
+            limit,
+            empty_message="No observations available.",
         )
 
     def show_reports(self, limit: int = 10) -> None:
-        """Delegate detailed report output to the analysis panel."""
+        """Display recent reports with stable IDs."""
         AnalysisPanel(self._analysis_repository).show_recent_reports(
-            limit, empty_message="No analysis reports available."
+            limit,
+            empty_message="No analysis reports available.",
         )
+
+    def show_evidence(self, limit: int = 10) -> None:
+        """Display recent screenshot evidence with stable IDs."""
+        TerminalPanel(
+            self._observation_repository,
+            self._screenshot_repository,
+        ).show_recent_evidence(limit)
+
+    def show_observation_by_id(self, observation_id: int) -> Observation | None:
+        """Retrieve and display one observation by its persistent identifier."""
+        return TerminalPanel(
+            self._observation_repository,
+            self._screenshot_repository,
+        ).show_observation_by_id(observation_id)
+
+    def show_report_by_id(self, report_id: int) -> AnalysisReport | None:
+        """Retrieve and display one report by its persistent identifier."""
+        return AnalysisPanel(self._analysis_repository).show_report_by_id(report_id)
+
+    def show_evidence_by_id(self, evidence_id: int) -> VisualEvidence | None:
+        """Retrieve and display screenshot metadata by its persistent identifier."""
+        return TerminalPanel(
+            self._observation_repository,
+            self._screenshot_repository,
+        ).show_evidence_by_id(evidence_id)

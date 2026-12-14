@@ -61,3 +61,11 @@ class StateManager:
             raise TypeError("handler must be callable")
         with self._lock:
             self._subscribers.append(handler)
+
+    def unsubscribe(self, handler: StateChangeHandler) -> None:
+        """Remove one matching subscription without affecting other handlers."""
+        with self._lock:
+            try:
+                self._subscribers.remove(handler)
+            except ValueError:
+                return

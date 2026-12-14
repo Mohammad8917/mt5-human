@@ -96,44 +96,50 @@ def _required_setting(settings: dict[str, Any], key: str, default: str) -> str:
 def main() -> None:
     """Launch MT5, capture its configured window, and analyze the captured image."""
     application = Application()
-    desktop_settings = application.config.get("desktop", {})
-    if not isinstance(desktop_settings, dict):
-        raise TypeError("Configuration section 'desktop' must be a mapping")
+    try:
+        desktop_settings = application.config.get("desktop", {})
+        if not isinstance(desktop_settings, dict):
+            raise TypeError("Configuration section 'desktop' must be a mapping")
 
-    terminal_path = Path(
-        _required_setting(
-            desktop_settings,
-            "terminal_executable",
-            str(DEFAULT_TERMINAL_PATH),
+        terminal_path = Path(
+            _required_setting(
+                desktop_settings,
+                "terminal_executable",
+                str(DEFAULT_TERMINAL_PATH),
+            )
         )
-    )
-    window_title = _required_setting(
-        desktop_settings,
-        "window_title",
-        DEFAULT_WINDOW_TITLE,
-    )
-    screenshot_directory = Path(
-        _required_setting(
+        window_title = _required_setting(
             desktop_settings,
-            "screenshot_directory",
-            str(DEFAULT_SCREENSHOT_DIRECTORY),
+            "window_title",
+            DEFAULT_WINDOW_TITLE,
         )
-    )
+        screenshot_directory = Path(
+            _required_setting(
+                desktop_settings,
+                "screenshot_directory",
+                str(DEFAULT_SCREENSHOT_DIRECTORY),
+            )
+        )
 
-    if not TerminalLauncher(terminal_path).launch():
-        raise SystemExit("Unable to start or verify the MetaTrader 5 terminal")
+        if not TerminalLauncher(terminal_path).launch():
+            raise SystemExit("Unable to start or verify the MetaTrader 5 terminal")
 
-    image_path, window_info, desktop_state = _capture_live_terminal(
-        window_title,
-        screenshot_directory,
-        terminal_path,
-    )
-    report = application.run(
-        image_path,
-        window_info=window_info,
-        desktop_state=desktop_state,
-    )
-    print(f"MT5_ANALYSIS={report.conclusion}")
+        image_path, window_info, desktop_state = _capture_live_terminal(
+            window_title,
+            screenshot_directory,
+            terminal_path,
+        )
+        report = application.run(
+            image_path,
+            window_info=window_info,
+            desktop_state=desktop_state,
+        )
+        print(f"MT5_ANALYSIS={report.conclusion}")
+
+    finally:
+        close = getattr(application, "close", None)
+        if callable(close):
+            close()
 
 
 if __name__ == "__main__":

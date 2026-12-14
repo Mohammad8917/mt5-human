@@ -337,6 +337,52 @@ def test_analysis_repository_rejects_invalid_record_type() -> None:
         AnalysisRepository().save(None)
 
 
+def test_all_repositories_expose_stable_ids_with_records(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "record-ids.db")
+    observation_repository = ObservationRepository()
+    analysis_repository = AnalysisRepository()
+    screenshot_repository = ScreenshotRepository()
+
+    observation = Observation(source="ocr", data={"symbol": "XAUUSD"})
+    report = AnalysisReport(observations=(observation,), conclusion="review")
+    evidence = VisualEvidence(image_path=Path("capture.png"))
+
+    observation_id = observation_repository.save(observation)
+    report_id = analysis_repository.save(report)
+    evidence_id = screenshot_repository.save(evidence)
+
+    assert observation_repository.get_all_with_ids() == [(observation_id, observation)]
+    assert analysis_repository.get_all_with_ids() == [(report_id, report)]
+    assert screenshot_repository.get_all_with_ids() == [(evidence_id, evidence)]
+
+
+@pytest.mark.parametrize("invalid_id", [True, False, 1.5, "1", None])
+def test_repository_get_by_id_rejects_non_integer_ids(invalid_id: object) -> None:
+    repositories = (
+        (ObservationRepository(), "observation_id"),
+        (AnalysisRepository(), "report_id"),
+        (ScreenshotRepository(), "evidence_id"),
+    )
+    for repository, parameter_name in repositories:
+        with pytest.raises(TypeError, match=parameter_name):
+            repository.get_by_id(invalid_id)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("invalid_id", [0, -1])
+def test_repository_get_by_id_rejects_non_positive_ids(invalid_id: int) -> None:
+    repositories = (
+        (ObservationRepository(), "observation_id"),
+        (AnalysisRepository(), "report_id"),
+        (ScreenshotRepository(), "evidence_id"),
+    )
+    for repository, parameter_name in repositories:
+        with pytest.raises(ValueError, match=parameter_name):
+            repository.get_by_id(invalid_id)
+
+
+
 def test_restored_observation_data_remains_deeply_immutable(
     tmp_path, monkeypatch
 ) -> None:

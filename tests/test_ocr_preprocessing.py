@@ -12,7 +12,7 @@ from PIL import Image, ImageDraw
 
 from mt5_human.core.observation_pipeline import ObservationPipeline
 from mt5_human.vision.image_preprocessor import ImagePreprocessor
-from mt5_human.vision.text_recognition import TextRecognition
+from mt5_human.vision.text_recognition import OCRInputError, TextRecognition
 
 
 def test_configured_binarization_runs_before_tesseract(
@@ -160,3 +160,55 @@ def test_ocr_retains_valid_word_boxes_and_image_dimensions(
             "bbox": [10, 8, 40, 12],
         }
     ]
+
+
+
+def test_blank_valid_image_is_reported_as_no_text(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    image_path = tmp_path / "blank.png"
+    Image.new("RGB", (32, 24), "white").save(image_path)
+
+    def unexpected_ocr(*args: object, **kwargs: object) -> dict[str, list[str]]:
+        del args, kwargs
+        raise AssertionError("Uniform blank images must not invoke Tesseract")
+
+    monkeypatch.setattr(
+        "mt5_human.vision.text_recognition.pytesseract.image_to_data",
+        unexpected_ocr,
+    )
+
+    result = TextRecognition().extract_text(image_path, lang="eng")
+
+    assert result.data == {"texts": [], "raw_count": 0}
+    assert result.confidence == 0.0
+
+
+@pytest.mark.parametrize("image_state", ["missing", "corrupt"])
+def test_unreadable_image_is_not_misreported_as_no_text(
+    tmp_path: Path,
+    image_state: str,
+) -> None:
+    image_path = tmp_path / "invalid.png"
+    if image_state == "corrupt":
+        image_path.write_bytes(b"not-a-valid-image")
+
+    with pytest.raises(OCRInputError, match="could not be read or prepared"):
+        TextRecognition().extract_text(image_path, lang="eng")
+
+
+@pytest.mark.parametrize("threshold", [-0.1, 1.1, True, "0.5"])
+def test_invalid_ocr_threshold_remains_a_configuration_error(
+    tmp_path: Path,
+    threshold: object,
+) -> None:
+    image_path = tmp_path / "valid.png"
+    Image.new("RGB", (16, 16), "white").save(image_path)
+
+    with pytest.raises(ValueError, match="confidence_threshold"):
+        TextRecognition().extract_text(
+            image_path,
+            confidence_threshold=threshold,  # type: ignore[arg-type]
+            lang="eng",
+        )

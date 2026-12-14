@@ -59,6 +59,7 @@ jobs:
 
       # -rs is required to expose platform-specific skip reasons.
       # Keep this output when changing pytest options.
+      # Integration acceptance also exercises SQLite rollback and schema migrations.
       - name: Run test suite
         run: uv run python -m pytest -q -rs
 

@@ -203,12 +203,12 @@ class ScreenshotRepository:
 
     @staticmethod
     def _row_to_evidence(
-        row: tuple[str | None, str, str, str | None],
+        row: tuple[str | None, str, str | None, str | None],
     ) -> VisualEvidence:
         """Convert a SQLite row into the public VisualEvidence contract."""
         image_path, timestamp, region_json, integrity_hash = row
         if not isinstance(region_json, str):
-            raise ValueError("stored region must be a JSON string or null")
+            raise TypeError("stored region must be a non-null JSON string")
         try:
             region_data = json.loads(region_json)
         except json.JSONDecodeError as exc:

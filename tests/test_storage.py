@@ -253,7 +253,7 @@ def test_screenshot_repository_rejects_sql_null_region() -> None:
         None,
         None,
     )
-    with pytest.raises(ValueError, match="stored region"):
+    with pytest.raises(TypeError, match="stored region"):
         ScreenshotRepository._row_to_evidence(row)
 
 

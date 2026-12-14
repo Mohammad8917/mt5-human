@@ -214,31 +214,30 @@ class ObservationPipeline:
         chart_observation = self._chart_reader.read_chart(ocr_observation)
         report_observations = (ocr_observation, chart_observation)
 
-        with closing(database.get_connection()) as connection:
-            with connection:
-                # Explicit BEGIN includes schema creation/migration and every insert.
-                connection.execute("BEGIN")
-                evidence_id = self._screenshot_repository.save(
-                    evidence,
-                    connection=connection,
-                )
-                report = AnalysisReport(
-                    observations=report_observations,
-                    evidence=evidence,
-                    conclusion=self._conclusion(chart_observation),
-                    evidence_id=evidence_id,
-                )
-                self._observation_repository.save(
-                    ocr_observation,
-                    connection=connection,
-                )
-                self._observation_repository.save(
-                    chart_observation,
-                    connection=connection,
-                )
-                self._analysis_repository.save(
-                    report,
-                    connection=connection,
-                )
+        with closing(database.get_connection()) as connection, connection:
+            # Explicit BEGIN includes schema creation/migration and every insert.
+            connection.execute("BEGIN")
+            evidence_id = self._screenshot_repository.save(
+                evidence,
+                connection=connection,
+            )
+            report = AnalysisReport(
+                observations=report_observations,
+                evidence=evidence,
+                conclusion=self._conclusion(chart_observation),
+                evidence_id=evidence_id,
+            )
+            self._observation_repository.save(
+                ocr_observation,
+                connection=connection,
+            )
+            self._observation_repository.save(
+                chart_observation,
+                connection=connection,
+            )
+            self._analysis_repository.save(
+                report,
+                connection=connection,
+            )
 
         return report

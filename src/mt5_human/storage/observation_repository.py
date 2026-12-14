@@ -42,9 +42,8 @@ class ObservationRepository:
         data_json = json.dumps(obs.data, ensure_ascii=False)
         if connection is not None:
             return self._save_with_connection(obs, data_json, connection)
-        with closing(database.get_connection()) as owned_connection:
-            with owned_connection:
-                return self._save_with_connection(obs, data_json, owned_connection)
+        with closing(database.get_connection()) as owned_connection, owned_connection:
+            return self._save_with_connection(obs, data_json, owned_connection)
 
     def _save_with_connection(
         self,

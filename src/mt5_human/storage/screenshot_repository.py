@@ -33,11 +33,10 @@ class ScreenshotRepository:
         region_json = json.dumps(evidence.region)
         if connection is not None:
             return self._save_with_connection(evidence, region_json, connection)
-        with closing(database.get_connection()) as owned_connection:
-            with owned_connection:
-                return self._save_with_connection(
-                    evidence, region_json, owned_connection
-                )
+        with closing(database.get_connection()) as owned_connection, owned_connection:
+            return self._save_with_connection(
+                evidence, region_json, owned_connection
+            )
 
     def _save_with_connection(
         self,

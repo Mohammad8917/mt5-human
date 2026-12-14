@@ -5,7 +5,7 @@
 **SHA مبنای اصلاح:** `e1bac7088bb95a81527a538e4b471252f7921c7f`  
 **شاخه پیاده‌سازی:** `remediation/pipe-001-002-atomic-evidence-20261214`  
 **نوع سند:** دفتر پیگیری مهندسی و ثبت شواهد  
-**وضعیت اجرا:** اصلاحات اولیه PIPE-001 و PIPE-002 در شاخه مستقل ثبت می‌شوند؛ هیچ تغییری در `main` یا شاخه مبنا انجام نمی‌شود. Gate پذیرش BLOCKED است؛ CI روی SHA اولیه شکست خورده؛ فقط PIPE-001 و PIPE-002 در دامنه این شاخه‌اند؛ هیچ Findingی بسته نشده و تا CI موفق، شواهد کامل و بازبینی مستقل عبور مجاز نیست.
+**وضعیت اجرا:** اصلاحات اولیه PIPE-001 و PIPE-002 در شاخه مستقل ثبت می‌شوند؛ هیچ تغییری در `main` یا شاخه مبنا انجام نمی‌شود. Gate پذیرش BLOCKED است؛ CI روی SHA اصلاحی موفق است؛ فقط PIPE-001 و PIPE-002 در دامنه این شاخه‌اند؛ هیچ Findingی بسته نشده و تا تکمیل شواهد و تأیید مستقل عبور مجاز نیست.
 
 ---
 
@@ -95,7 +95,7 @@
 
 ### PIPE-001 — مرز تراکنش یکپارچه در Observation Pipeline
 - **اولویت / شدت:** P1 / بالا — شکست میانی می‌تواند وضعیت ذخیره‌سازی را ناقص کند.
-- **وضعیت:** BLOCKED — اصلاح اولیه ثبت شده؛ CI روی SHA اولیه شکست خورده و پذیرش مجاز نیست.
+- **وضعیت:** BLOCKED — اصلاح و CI موفق روی SHA اصلاحی؛ بازبینی مستقل هنوز انجام نشده است.
 - **دامنه فایل‌ها:** `src/mt5_human/core/observation_pipeline.py`، Repositoryهای observation/screenshot/analysis، `src/mt5_human/storage/database.py` و آزمون‌های Pipeline/Storage.
 - **شواهد مبنا:** SHA مبنا `e1bac7088bb95a81527a538e4b471252f7921c7f`؛ اصلاح اولیه `d492396ee3f153843e671129522648fee2536820`.
 - **علت ریشه‌ای:** پیش از اصلاح، ذخیره‌سازی screenshot، observations و report از مرزهای Repository با connection/commit مستقل عبور می‌کرد؛ شکست میانی می‌توانست بخشی از چرخه را commit کند.
@@ -107,7 +107,7 @@
 - **وابستگی‌ها و موانع:** ترتیب و ایجاد schema وابسته؛ فعال بودن foreign keys؛ سازگاری مسیرهای Repository تزریق‌شده.
 - **آزمون‌های الزامی:** مسیر موفق؛ failure injection بعد از insert هر Repository؛ بررسی صفر بودن رکوردها بعد از rollback با connection مستقل؛ رگرسیون Repositoryهای مستقل؛ عدم ایجاد رکورد تکراری/orphan.
 - **معیار پذیرش:** در هر failure injection، شمارش رکوردهای هر سه جدول پس از reconnect صفر باشد؛ در مسیر موفق هر رکورد دقیقاً یک‌بار ثبت شود؛ کل suite و CI روی SHA واحد موفق باشند.
-- **SHA اصلاح:** `d492396ee3f153843e671129522648fee2536820` (اصلاح اولیه، CI ناموفق)؛ SHA اصلاح نهایی: `9e94ad15270de3cd029a16de88dc7778b45fc7f3` (CI موفق در Run `49282202909`).
+- **SHA اصلاح:** `d492396ee3f153843e671129522648fee2536820` (اصلاح اولیه، CI ناموفق)؛ SHA اصلاح نهایی کد/آزمون: `9e94ad15270de3cd029a16de88dc7778b45fc7f3` (CI موفق در Run `49282202909`).
 - **SHA تأیید:** ثبت نشده.
 - **CI:** Run اولیه `49280367048` شکست خورد (Windows: `8 failed, 439 passed, 3 skipped`؛ Ubuntu: `8 failed, 428 passed, 14 skipped`). راستی‌آزمایی اصلاح نهایی: Run `49282202909` روی SHA `9e94ad15270de3cd029a16de88dc7778b45fc7f3`، Python 3.13؛ Windows: `452 passed, 3 skipped`؛ Ubuntu: `441 passed, 14 skipped`؛ Ruff موفق؛ Mypy: `Success: no issues found in 42 source files`.
 - **شواهد:** [GitHub Actions run 49280367048](https://github.com/Mohammad8917/mt5-human/actions/runs/49280367048)؛ PR #5 و لاگ jobهای Windows/Ubuntu.
@@ -138,7 +138,7 @@
 
 ### PIPE-002 — یکپارچگی و پیوند Evidence
 - **اولویت / شدت:** P1 / بالا — پیوند report به screenshot باید پایدار و قابل ممیزی باشد.
-- **وضعیت:** BLOCKED — شناسه و FK اولیه اضافه شده‌اند؛ CI شکست خورده و پذیرش مجاز نیست.
+- **وضعیت:** BLOCKED — اصلاح شناسه/FK و CI موفق روی SHA اصلاحی؛ بازبینی مستقل هنوز انجام نشده است.
 - **دامنه فایل‌ها:** `analysis_report.py`، `analysis_repository.py`، `screenshot_repository.py`، `database.py` و آزمون‌های intelligence/storage/application.
 - **شواهد مبنا:** SHA مبنا `e1bac7088bb95a81527a538e4b471252f7921c7f`؛ اصلاح اولیه `d492396ee3f153843e671129522648fee2536820`.
 - **علت ریشه‌ای:** شناسه برگشتی ScreenshotRepository در مدل report پایدار نمی‌شد و schema/JSON مرجع قابل اعتبارسنجی مشترک نداشتند.
@@ -150,7 +150,7 @@
 - **وابستگی‌ها و موانع:** جدول `screenshot_evidence` باید پیش از ایجاد/استفاده FK تضمین شود؛ قرارداد serialization و payloadهای legacy باید سازگار بمانند.
 - **آزمون‌های الزامی:** round-trip با evidence؛ report بدون evidence؛ FK به شناسه ناموجود؛ mismatch JSON/column؛ migration schema و payload legacy؛ Repository مستقل روی دیتابیس خالی؛ بازیابی screenshot با همان ID.
 - **معیار پذیرش:** شناسه پس از round-trip دقیقاً برابر ID اولیه باشد؛ FK orphan را رد کند؛ legacy بدون evidence_id بازیابی شود؛ ذخیره report مستقل با ID تهی روی دیتابیس خالی موفق باشد؛ کل suite و CI روی SHA واحد موفق باشند.
-- **SHA اصلاح:** `d492396ee3f153843e671129522648fee2536820` (اصلاح اولیه، تأییدنشده)؛ SHA اصلاح نهایی: در انتظار.
+- **SHA اصلاح:** `d492396ee3f153843e671129522648fee2536820` (اصلاح اولیه، CI ناموفق)؛ SHA اصلاح نهایی کد/آزمون: `9e94ad15270de3cd029a16de88dc7778b45fc7f3` (CI موفق در Run `49282202909`).
 - **SHA تأیید:** ثبت نشده.
 - **CI:** Run اولیه `49280367048` شکست خورد؛ راستی‌آزمایی اصلاح نهایی Run `49282202909` روی SHA `9e94ad15270de3cd029a16de88dc7778b45fc7f3` با Python 3.13 موفق شد: Windows `452 passed, 3 skipped`؛ Ubuntu `441 passed, 14 skipped`؛ Ruff موفق؛ Mypy بدون خطا در 42 فایل.
 - **شواهد:** [GitHub Actions run 49280367048](https://github.com/Mohammad8917/mt5-human/actions/runs/49280367048)؛ PR #5.

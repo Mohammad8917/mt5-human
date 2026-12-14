@@ -42,7 +42,10 @@ class ScreenshotRepository:
             raise TypeError("evidence must be a VisualEvidence instance")
 
         if connection is None:
-            with closing(database.get_connection()) as owned_connection, owned_connection:
+            with (
+                closing(database.get_connection()) as owned_connection,
+                owned_connection,
+            ):
                 return self.save(evidence, connection=owned_connection)
 
         region_json = json.dumps(evidence.region)

@@ -248,6 +248,59 @@ def test_ocr_persian_language(tmp_path: Path) -> None:
     assert result.data["texts"]
 
 
+def test_ocr_success_with_text_has_explicit_status(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    image_path = tmp_path / "text-result.png"
+    fixture = Image.new("RGB", (100, 50), "white")
+    ImageDraw.Draw(fixture).point((10, 10), fill="black")
+    fixture.save(image_path)
+    monkeypatch.setattr(
+        "mt5_human.vision.text_recognition.pytesseract.image_to_data",
+        lambda *args, **kwargs: {
+            "text": ["EURUSD"],
+            "conf": ["95"],
+            "left": [1],
+            "top": [1],
+            "width": [10],
+            "height": [10],
+        },
+    )
+
+    result = TextRecognition().extract_text(image_path, lang="eng")
+
+    assert result.data["status"] == "success_with_text"
+    assert result.data["texts"] == ["EURUSD"]
+    assert result.confidence == pytest.approx(0.95)
+
+
+def test_ocr_engine_success_without_text_has_explicit_status(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    image_path = tmp_path / "no-text-result.png"
+    fixture = Image.new("RGB", (100, 50), "white")
+    ImageDraw.Draw(fixture).point((10, 10), fill="black")
+    fixture.save(image_path)
+    calls = 0
+
+    def no_text(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        return {"text": [], "conf": []}
+
+    monkeypatch.setattr(
+        "mt5_human.vision.text_recognition.pytesseract.image_to_data",
+        no_text,
+    )
+    result = TextRecognition().extract_text(image_path, lang="eng")
+
+    assert calls == 2
+    assert result.data["status"] == "success_without_text"
+    assert result.data["texts"] == []
+
+
 def test_invalid_confidence_threshold_returns_failure(tmp_path: Path) -> None:
     """Invalid OCR settings raise a typed configuration error."""
     image_path = tmp_path / "invalid-threshold.png"

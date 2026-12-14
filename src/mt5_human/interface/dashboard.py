@@ -43,6 +43,21 @@ class Dashboard:
             else ScreenshotRepository()
         )
 
+    @property
+    def observation_repository(self) -> ObservationRepository:
+        """Expose the exact repository used by dashboard observation reads."""
+        return self._observation_repository
+
+    @property
+    def analysis_repository(self) -> AnalysisRepository:
+        """Expose the exact repository used by dashboard report reads."""
+        return self._analysis_repository
+
+    @property
+    def screenshot_repository(self) -> ScreenshotRepository:
+        """Expose the exact repository used by dashboard evidence reads."""
+        return self._screenshot_repository
+
     def show_status(self) -> None:
         """Print the current observation and analysis report counts."""
         observations = self._observation_repository.get_all()

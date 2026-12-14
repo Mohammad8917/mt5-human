@@ -305,14 +305,23 @@ def test_observation_repository_rejects_missing_insert_id(monkeypatch) -> None:
 
 def test_screenshot_repository_rejects_missing_insert_id(monkeypatch) -> None:
     connection = MagicMock()
-    connection.__enter__.return_value = connection
-    connection.execute.return_value.lastrowid = None
+
+    def execute(statement: str, *parameters: object) -> MagicMock:
+        del parameters
+        cursor = MagicMock()
+        if "PRAGMA table_info(screenshot_evidence)" in statement:
+            cursor.fetchall.return_value = [(0, "image_path", "TEXT", 0, None, 0)]
+        elif "SELECT id, timestamp FROM screenshot_evidence" in statement:
+            cursor.fetchall.return_value = []
+        elif statement.startswith("INSERT INTO screenshot_evidence"):
+            cursor.lastrowid = None
+        return cursor
+
+    connection.execute.side_effect = execute
     monkeypatch.setattr(database, "get_connection", lambda: connection)
 
     repository = ScreenshotRepository()
     evidence = VisualEvidence(image_path=Path("chart.png"))
-
-    import pytest
 
     with pytest.raises(RuntimeError, match="screenshot evidence ID"):
         repository.save(evidence)
@@ -329,6 +338,8 @@ def test_analysis_repository_rejects_missing_insert_id(monkeypatch) -> None:
             cursor.fetchone.return_value = (1,)
         elif "FROM sqlite_master" in statement:
             cursor.fetchone.return_value = None
+        elif "PRAGMA table_info(screenshot_evidence)" in statement:
+            cursor.fetchall.return_value = [(0, "image_path", "TEXT", 0, None, 0)]
         elif "SELECT id, timestamp FROM screenshot_evidence" in statement:
             cursor.fetchall.return_value = []
         elif statement.startswith("INSERT INTO analysis_reports"):
@@ -498,6 +509,26 @@ def test_analysis_repository_preserves_standalone_embedded_evidence_api(
     assert restored is not None
     assert restored.evidence_id is not None
     assert restored.evidence == evidence
+
+
+def test_analysis_report_with_id_only_round_trips_without_embedded_evidence(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "report-id-only.db")
+    evidence_id = ScreenshotRepository().save(
+        VisualEvidence(image_path=Path("id-only.png"))
+    )
+    report = AnalysisReport(
+        observations=(),
+        conclusion="evidence id only",
+        evidence_id=evidence_id,
+    )
+    report_id = AnalysisRepository().save(report)
+    restored = AnalysisRepository().get_by_id(report_id)
+    assert restored == report
+    assert restored is not None
+    assert restored.evidence_id == evidence_id
+    assert restored.evidence is None
 
 
 def test_analysis_report_without_evidence_is_explicitly_allowed(

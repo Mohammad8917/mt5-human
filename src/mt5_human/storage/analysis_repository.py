@@ -274,7 +274,8 @@ class AnalysisRepository:
                 raise RuntimeError(
                     f"Report references missing screenshot evidence {relational_evidence_id}"
                 )
-            evidence = self._screenshot_repository._row_to_evidence(row)
+            if payload.get("evidence") is not None:
+                evidence = self._screenshot_repository._row_to_evidence(row)
 
         return AnalysisReport(
             observations=observations,

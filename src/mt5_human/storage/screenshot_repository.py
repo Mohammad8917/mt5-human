@@ -34,11 +34,17 @@ class ScreenshotRepository:
             """
         )
         image_path_info = next(
-            row for row in connection.execute(
-                "PRAGMA table_info(screenshot_evidence)"
-            ).fetchall()
-            if row[1] == "image_path"
+            (
+                row
+                for row in connection.execute(
+                    "PRAGMA table_info(screenshot_evidence)"
+                ).fetchall()
+                if row[1] == "image_path"
+            ),
+            None,
         )
+        if image_path_info is None:
+            raise RuntimeError("screenshot_evidence is missing its image_path column")
         if image_path_info[3]:
             legacy_exists = connection.execute(
                 "SELECT 1 FROM sqlite_master WHERE type = 'table' "

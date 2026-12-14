@@ -1,7 +1,7 @@
 """Tests for the coordinated application observation workflow.
 
 Responsibility: Verify lifecycle, event, pipeline, and dashboard integration.
-Dependencies: mt5_human.contracts.evidence; mt5_human.contracts.observations; mt5_human.core.application; mt5_human.core.lifecycle; mt5_human.core.observation_pipeline; mt5_human.core.state_manager; mt5_human.desktop.desktop_state; mt5_human.desktop.window_manager; mt5_human.intelligence.reasoning.analysis_report; mt5_human.storage; mt5_human.storage.observation_repository; pathlib; pytest
+Dependencies: mt5_human.contracts.evidence; mt5_human.contracts.observations; mt5_human.core.application; mt5_human.core.lifecycle; mt5_human.core.observation_pipeline; mt5_human.core.state_manager; mt5_human.desktop.desktop_state; mt5_human.desktop.window_manager; mt5_human.intelligence.reasoning.analysis_report; mt5_human.storage; mt5_human.storage.observation_repository; pathlib; pytest; mt5_human.interface.dashboard; mt5_human.storage.analysis_repository; mt5_human.storage.screenshot_repository
 Version: v1.00
 Python: 3.13.17
 Author: hasanzadeh
@@ -17,11 +17,14 @@ from mt5_human.core.application import Application
 from mt5_human.core.lifecycle import Lifecycle
 from mt5_human.core.observation_pipeline import ObservationPipeline
 from mt5_human.core.state_manager import AppState, StateManager
+from mt5_human.interface.dashboard import Dashboard
 from mt5_human.desktop.desktop_state import DesktopState
 from mt5_human.desktop.window_manager import WindowInfo
 from mt5_human.intelligence.reasoning.analysis_report import AnalysisReport
 from mt5_human.storage import database
+from mt5_human.storage.analysis_repository import AnalysisRepository
 from mt5_human.storage.observation_repository import ObservationRepository
+from mt5_human.storage.screenshot_repository import ScreenshotRepository
 
 
 def write_config(tmp_path: Path) -> Path:
@@ -38,6 +41,43 @@ def make_report() -> AnalysisReport:
         observations=(Observation(source="ocr:test"),),
         conclusion="Human review required.",
     )
+
+
+def test_application_rejects_dashboard_with_separate_repositories(
+    tmp_path: Path,
+) -> None:
+    pipeline = ObservationPipeline()
+    dashboard = Dashboard()
+    with pytest.raises(ValueError, match="dashboard observation repository"):
+        Application(
+            config_path=str(write_config(tmp_path)),
+            pipeline=pipeline,
+            dashboard=dashboard,
+        )
+
+
+def test_application_accepts_one_shared_pipeline_dashboard_repository_graph(
+    tmp_path: Path,
+) -> None:
+    observations = ObservationRepository()
+    screenshots = ScreenshotRepository()
+    reports = AnalysisRepository()
+    pipeline = ObservationPipeline(
+        observation_repository=observations,
+        screenshot_repository=screenshots,
+        analysis_repository=reports,
+    )
+    dashboard = Dashboard(
+        observation_repository=observations,
+        screenshot_repository=screenshots,
+        analysis_repository=reports,
+    )
+    app = Application(
+        config_path=str(write_config(tmp_path)),
+        pipeline=pipeline,
+        dashboard=dashboard,
+    )
+    assert app.dashboard is dashboard
 
 
 def test_application_runs_pipeline_and_publishes_completion(

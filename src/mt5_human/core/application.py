@@ -129,6 +129,31 @@ class Application:
                 screenshot_repository=self.screenshot_repository,
             )
         )
+
+        if isinstance(self.dashboard, Dashboard) and (
+            pipeline is None or isinstance(pipeline, ObservationPipeline)
+        ):
+            for name, dashboard_repository, application_repository in (
+                (
+                    "observation",
+                    self.dashboard.observation_repository,
+                    self.observation_repository,
+                ),
+                (
+                    "analysis",
+                    self.dashboard.analysis_repository,
+                    self.analysis_repository,
+                ),
+                (
+                    "screenshot",
+                    self.dashboard.screenshot_repository,
+                    self.screenshot_repository,
+                ),
+            ):
+                if dashboard_repository is not application_repository:
+                    raise ValueError(
+                        f"dashboard {name} repository must be shared with the pipeline"
+                    )
         self.event_bus = event_bus if event_bus is not None else EventBus()
         self.lifecycle = lifecycle if lifecycle is not None else Lifecycle(self.state_manager)
         self.interaction_guard = (

@@ -210,7 +210,10 @@ class ObservationPipeline:
                 ocr_observation,
                 window_info,
             )
-        chart_observation = self._chart_reader.read_chart(ocr_observation)
+        chart_observation = self._chart_reader.read_chart(
+            ocr_observation,
+            window_title=window_info.title if window_info is not None else None,
+        )
 
         report = AnalysisReport(
             observations=(ocr_observation, chart_observation),

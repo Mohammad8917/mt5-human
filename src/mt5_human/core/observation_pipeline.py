@@ -6,6 +6,7 @@ Python: 3.13.17+
 """
 
 import hashlib
+from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -14,6 +15,7 @@ from mt5_human.contracts.evidence import VisualEvidence
 from mt5_human.contracts.observations import Observation
 from mt5_human.desktop.window_manager import WindowInfo
 from mt5_human.intelligence.reasoning.analysis_report import AnalysisReport
+from mt5_human.storage import database
 from mt5_human.storage.analysis_repository import AnalysisRepository
 from mt5_human.storage.observation_repository import ObservationRepository
 from mt5_human.storage.screenshot_repository import ScreenshotRepository
@@ -196,8 +198,8 @@ class ObservationPipeline:
             timestamp=datetime.now(UTC),
             integrity_hash=self._sha256(path),
         )
-        self._screenshot_repository.save(evidence)
-
+        # Complete all fallible image/OCR work before opening the persistence
+        # transaction. A processing failure must not create partial DB records.
         ocr_observation = self._text_recognition.extract_text(
             path,
             confidence_threshold=self._confidence_threshold,
@@ -210,13 +212,22 @@ class ObservationPipeline:
             )
         chart_observation = self._chart_reader.read_chart(ocr_observation)
 
-        self._observation_repository.save(ocr_observation)
-        self._observation_repository.save(chart_observation)
-
         report = AnalysisReport(
             observations=(ocr_observation, chart_observation),
             evidence=evidence,
             conclusion=self._conclusion(chart_observation),
         )
-        self._analysis_repository.save(report)
+
+        # All rows for one pipeline execution commit or roll back together.
+        with closing(database.get_connection()) as connection, connection:
+            self._screenshot_repository.save(evidence, connection=connection)
+            self._observation_repository.save(
+                ocr_observation,
+                connection=connection,
+            )
+            self._observation_repository.save(
+                chart_observation,
+                connection=connection,
+            )
+            self._analysis_repository.save(report, connection=connection)
         return report

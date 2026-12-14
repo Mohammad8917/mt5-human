@@ -241,3 +241,91 @@ def test_pipeline_keeps_ocr_observation_when_window_geometry_is_not_supplied(
 
     assert report.observations[0] == ocr_result
     assert "screen_boxes" not in report.observations[0].data
+
+
+
+@pytest.mark.parametrize("failure_stage", ["screenshot", "observation", "analysis"])
+def test_pipeline_rolls_back_every_record_when_persistence_stage_fails(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    failure_stage: str,
+) -> None:
+    image_path = tmp_path / "mt5.png"
+    image_path.write_bytes(b"fake-image-content")
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "atomic.db")
+
+    class FakeTextRecognition:
+        def extract_text(
+            self,
+            path: Path,
+            confidence_threshold: float,
+            lang: str,
+        ) -> Observation:
+            return Observation(
+                source="ocr:mt5.png",
+                confidence=0.9,
+                data={"texts": ["XAUUSD", "M5"]},
+            )
+
+    if failure_stage == "screenshot":
+        repository_type = ScreenshotRepository
+        original_save = ScreenshotRepository.save
+
+        def fail_after_screenshot_insert(
+            self: ScreenshotRepository,
+            evidence,
+            connection=None,
+        ) -> int:
+            original_save(self, evidence, connection=connection)
+            raise RuntimeError("injected screenshot persistence failure")
+
+        monkeypatch.setattr(
+            repository_type,
+            "save",
+            fail_after_screenshot_insert,
+        )
+    elif failure_stage == "observation":
+        repository_type = ObservationRepository
+        original_save = ObservationRepository.save
+
+        def fail_after_observation_insert(
+            self: ObservationRepository,
+            observation,
+            connection=None,
+        ) -> int:
+            original_save(self, observation, connection=connection)
+            raise RuntimeError("injected observation persistence failure")
+
+        monkeypatch.setattr(
+            repository_type,
+            "save",
+            fail_after_observation_insert,
+        )
+    else:
+        repository_type = AnalysisRepository
+        original_save = AnalysisRepository.save
+
+        def fail_after_analysis_insert(
+            self: AnalysisRepository,
+            report,
+            connection=None,
+        ) -> int:
+            original_save(self, report, connection=connection)
+            raise RuntimeError("injected analysis persistence failure")
+
+        monkeypatch.setattr(
+            repository_type,
+            "save",
+            fail_after_analysis_insert,
+        )
+
+    pipeline = ObservationPipeline(
+        text_recognition=FakeTextRecognition()  # type: ignore[arg-type]
+    )
+
+    with pytest.raises(RuntimeError, match="injected .* persistence failure"):
+        pipeline.process(image_path)
+
+    assert ScreenshotRepository().get_all() == []
+    assert ObservationRepository().get_all() == []
+    assert AnalysisRepository().get_all() == []

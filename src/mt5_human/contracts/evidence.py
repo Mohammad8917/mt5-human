@@ -9,8 +9,8 @@ Author: hasanzadeh
 
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from pathlib import Path
 from typing import overload
+from pathlib import Path
 
 from mt5_human.contracts.time import normalize_utc
 

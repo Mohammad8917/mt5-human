@@ -164,9 +164,12 @@ class WindowManager:
             """Restore and verify the exact context displaced by this scope."""
             try:
                 displaced_context = set_context(previous_context)
-                if not displaced_context:
+                if not displaced_context or not contexts_equal(
+                    displaced_context,
+                    per_monitor_v2,
+                ):
                     raise RuntimeError(
-                        "Windows failed to restore the previous thread DPI context"
+                        "Windows did not restore from the expected per-monitor-v2 thread context"
                     )
                 restored_context = get_context()
                 if not restored_context or not contexts_equal(

@@ -720,9 +720,8 @@ def test_screen_capture_saves_png_for_exact_window_region(
 )
 def test_live_mt5_dwm_and_mss_coordinate_alignment(tmp_path: Path) -> None:
     """Capture the real MT5 window and report native display geometry without UI actions."""
-    from PIL import Image
-
     import mss
+    from PIL import Image
 
     window = WindowManager().find_mt5_window()
     assert window is not None, "Configured MT5 window was not found"

@@ -22,6 +22,8 @@ from mt5_human.desktop.screen_capture import ScreenCapture
 from mt5_human.desktop.window_focus import WindowFocus
 from mt5_human.desktop.window_manager import WindowInfo, WindowManager
 
+_NATIVE_THREAD_DPI_CONTEXT = WindowManager._enable_per_monitor_dpi_awareness
+
 
 @pytest.fixture(autouse=True)
 def isolate_native_dpi_awareness(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -45,6 +47,7 @@ def _fake_thread_dpi_apis(
     """Install deterministic thread-context API doubles and expose their state."""
     from mt5_human.desktop import window_manager as module
 
+    monkeypatch.setattr(module.sys, "platform", "win32")
     state = {"current": initial_context}
     set_calls: list[int] = []
     comparisons: list[int] = []
@@ -87,7 +90,7 @@ def test_thread_dpi_context_is_set_verified_and_restored(
 
     _user32, calls, comparisons = _fake_thread_dpi_apis(monkeypatch)
 
-    with WindowManager._enable_per_monitor_dpi_awareness():
+    with _NATIVE_THREAD_DPI_CONTEXT():
         assert calls == [wintypes.HANDLE(-4).value]
     assert calls == [wintypes.HANDLE(-4).value, 0x111]
     assert len(comparisons) == 2
@@ -99,7 +102,7 @@ def test_thread_dpi_context_setup_failure_fails_closed(
     _fake_thread_dpi_apis(monkeypatch, set_results=[0])
 
     with pytest.raises(RuntimeError, match="Unable to set the calling thread"):
-        with WindowManager._enable_per_monitor_dpi_awareness():
+        with _NATIVE_THREAD_DPI_CONTEXT():
             pytest.fail("discovery must not run after DPI setup failure")
 
 
@@ -112,7 +115,7 @@ def test_thread_dpi_context_verification_failure_restores_previous_context(
     )
 
     with pytest.raises(RuntimeError, match="Per-monitor-v2 DPI awareness is required"):
-        with WindowManager._enable_per_monitor_dpi_awareness():
+        with _NATIVE_THREAD_DPI_CONTEXT():
             pytest.fail("unverified DPI context must not enter discovery")
     assert len(calls) == 2
 
@@ -123,7 +126,7 @@ def test_thread_dpi_context_is_restored_when_discovery_raises(
     _user32, calls, _comparisons = _fake_thread_dpi_apis(monkeypatch)
 
     with pytest.raises(ValueError, match="discovery failure"):
-        with WindowManager._enable_per_monitor_dpi_awareness():
+        with _NATIVE_THREAD_DPI_CONTEXT():
             raise ValueError("discovery failure")
     assert len(calls) == 2
 
@@ -137,7 +140,7 @@ def test_thread_dpi_context_restore_failure_is_reported(
     )
 
     with pytest.raises(RuntimeError, match="failed to restore the previous thread DPI context"):
-        with WindowManager._enable_per_monitor_dpi_awareness():
+        with _NATIVE_THREAD_DPI_CONTEXT():
             pass
     assert len(calls) == 2
 
@@ -1523,7 +1526,7 @@ def test_non_windows_dpi_awareness_is_a_noop(monkeypatch: pytest.MonkeyPatch) ->
         SimpleNamespace(platform="linux"),
     )
 
-    with WindowManager._enable_per_monitor_dpi_awareness():
+    with _NATIVE_THREAD_DPI_CONTEXT():
         pass
 
 

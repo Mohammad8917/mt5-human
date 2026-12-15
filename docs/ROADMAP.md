@@ -81,7 +81,7 @@ The future workflow must be ordered and evidence-bound:
 
 A. **Contract and offline verification:** define a narrowly typed UI intent, destination identity checks, preconditions, observable postconditions, cancellation, fail-closed behavior, and audit events. Add deterministic tests for positive, negative, boundary, and failure cases. Do not send real desktop input in this stage.
 
-**Current implementation snapshot (2026-12-15):** `src/mt5_human/interaction/ui_intent.py` and `tests/test_ui_intent.py` have been added on `feature/typed-ui-intent-contract-20261215` (implementation commits `a227c53cb03b44fafc38325efe6b0c5b22234669` and `5e7ede387de02e8b254a0499568ce08c79a24e14`). The contract currently models only `switch_timeframe`, `zoom_in`, and `zoom_out`; it adds no executor, no desktop input, and no dependency. Offline test execution, Ruff, Mypy, and CI remain pending; this does not authorize stage C.
+**Current implementation snapshot (2026-12-15):** `src/mt5_human/interaction/ui_intent.py` and `tests/test_ui_intent.py` have been added on `feature/typed-ui-intent-contract-20261215` (implementation commits `b895debded2c8414c72610a010d2d3a7db6f1151` and `057f03b37632d7928d78d1cb87213b6c9b7a06b3`). The contract currently models only `switch_timeframe`, `zoom_in`, and `zoom_out`; it adds no executor, no desktop input, and no dependency. Offline test execution, Ruff, Mypy, and CI remain pending; this does not authorize stage C.
 
 B. **Environment gates:** complete Gate 1 (live Windows/MT5 acceptance) and Gate 2 (OCR/chart-label reliability) on the exact source SHA intended for testing. If either gate is blocked or evidence is incomplete, do not enable chart-control execution.
 

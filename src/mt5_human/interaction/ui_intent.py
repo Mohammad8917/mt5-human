@@ -10,6 +10,8 @@ from enum import StrEnum
 from pathlib import PureWindowsPath
 from threading import Event
 
+from mt5_human.contracts.time import normalize_utc
+
 
 class UIAction(StrEnum):
     """Chart actions covered by the first visual-interaction contract."""
@@ -141,6 +143,7 @@ class UIIntent:
             raise TypeError("created_at must be a datetime")
         if self.created_at.tzinfo is None or self.created_at.utcoffset() is None:
             raise ValueError("created_at must be timezone-aware")
+        object.__setattr__(self, "created_at", normalize_utc(self.created_at))
         if self.human_confirmation_required is not True:
             raise ValueError("human confirmation must remain required")
 
@@ -250,12 +253,17 @@ class IntentAuditEvent:
             raise TypeError("target must be a WindowTarget")
         if not isinstance(self.reason, str) or not self.reason.strip():
             raise ValueError("reason must be a non-empty string")
+        if self.intent_id != self.intent_id.strip():
+            raise ValueError("intent_id must not contain surrounding whitespace")
+        if self.reason != self.reason.strip():
+            raise ValueError("reason must not contain surrounding whitespace")
         if not isinstance(self.execution_performed, bool):
             raise TypeError("execution_performed must be a boolean")
         if not isinstance(self.occurred_at, datetime):
             raise TypeError("occurred_at must be a datetime")
         if self.occurred_at.tzinfo is None or self.occurred_at.utcoffset() is None:
             raise ValueError("occurred_at must be timezone-aware")
+        object.__setattr__(self, "occurred_at", normalize_utc(self.occurred_at))
         if self.decision is AuditDecision.COMPLETED and not self.execution_performed:
             raise ValueError("completed audit events require execution_performed=True")
         if self.decision in {

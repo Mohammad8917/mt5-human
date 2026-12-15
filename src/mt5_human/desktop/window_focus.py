@@ -141,11 +141,24 @@ class WindowFocus:
             if handle is None:
                 return False
 
+            def identity_is_current(stage: str) -> bool:
+                if self._matches(matches[0], window):
+                    return True
+                logger.error(
+                    "MT5 window identity changed %s; refusing activation",
+                    stage,
+                )
+                return False
+
             minimized, maximized = self._window_state(handle)
             if minimized:
+                if not identity_is_current("before restore"):
+                    return False
                 self._show_window(handle, SW_RESTORE)
                 if not self._wait_for_state(handle, minimized=False):
                     logger.error("MT5 window did not leave the minimized state")
+                    return False
+                if not identity_is_current("after restore"):
                     return False
                 minimized, maximized = self._window_state(handle)
 
@@ -154,6 +167,8 @@ class WindowFocus:
                 return False
 
             if not maximized:
+                if not identity_is_current("before maximize"):
+                    return False
                 self._show_window(handle, SW_MAXIMIZE)
                 if not self._wait_for_state(
                     handle,
@@ -162,7 +177,11 @@ class WindowFocus:
                 ):
                     logger.error("MT5 window did not become maximized")
                     return False
+                if not identity_is_current("after maximize"):
+                    return False
 
+            if not identity_is_current("before foreground activation"):
+                return False
             matches[0].activate()
 
             active_window = pygetwindow.getActiveWindow()

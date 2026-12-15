@@ -7,15 +7,16 @@ Python: 3.13.17
 Author: hasanzadeh
 """
 
+import typing
+
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, TypeAlias
 
 from mt5_human.contracts.time import normalize_utc
 
 
-RegionInput: TypeAlias = tuple[int, int, int, int] | list[int] | None
+type RegionInput = tuple[int, int, int, int] | list[int] | None
 
 
 class _FactoryDefault(datetime):
@@ -82,7 +83,7 @@ class VisualEvidence:
         return self.image_path is not None and self.image_path.exists()
 
 
-if TYPE_CHECKING:
+if typing.TYPE_CHECKING:
     def _check_region_constructor_static_contract() -> None:
         """Keep both supported public input shapes checked by Mypy."""
         VisualEvidence(image_path=None, region=[1, 2, 3, 4])

@@ -249,7 +249,6 @@ def test_screenshot_repository_rejects_malformed_persisted_regions(
         repository.get_by_id(evidence_id)
 
 
-
 def test_screenshot_repository_restores_json_null_region_as_none(
     tmp_path, monkeypatch
 ) -> None:
@@ -277,7 +276,6 @@ def test_screenshot_repository_rejects_sql_null_region() -> None:
     )
     with pytest.raises(TypeError, match="stored region"):
         ScreenshotRepository._row_to_evidence(row)
-
 
 
 def test_screenshot_repository_get_all_rejects_malformed_persisted_region(

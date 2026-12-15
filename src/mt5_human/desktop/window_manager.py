@@ -199,7 +199,12 @@ class WindowManager:
             if setup_error is not None:
                 try:
                     restore_previous_context()
-                except (OSError, RuntimeError, TypeError, ctypes.ArgumentError) as restore_error:
+                except (
+                    OSError,
+                    RuntimeError,
+                    TypeError,
+                    ctypes.ArgumentError,
+                ) as restore_error:
                     raise BaseExceptionGroup(
                         "DPI setup failed and the previous thread context could not be restored",
                         [setup_error, restore_error],
@@ -211,7 +216,12 @@ class WindowManager:
             operation_error = sys.exception()
             try:
                 restore_previous_context()
-            except Exception as restore_error:
+            except (
+                OSError,
+                RuntimeError,
+                TypeError,
+                ctypes.ArgumentError,
+            ) as restore_error:
                 if operation_error is not None:
                     raise BaseExceptionGroup(
                         "Window discovery failed and thread DPI restoration also failed",

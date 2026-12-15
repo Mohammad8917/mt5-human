@@ -93,7 +93,7 @@ def test_thread_dpi_context_is_set_verified_and_restored(
     with _NATIVE_THREAD_DPI_CONTEXT():
         assert calls == [wintypes.HANDLE(-4).value]
     assert calls == [wintypes.HANDLE(-4).value, 0x111]
-    assert len(comparisons) == 2
+    assert len(comparisons) == 3
 
 
 def test_thread_dpi_context_fails_when_verification_api_is_missing(
@@ -136,6 +136,20 @@ def test_thread_dpi_context_verification_failure_restores_previous_context(
         with _NATIVE_THREAD_DPI_CONTEXT():
             pytest.fail("unverified DPI context must not enter discovery")
     assert len(calls) == 2
+
+
+def test_thread_dpi_context_rejects_unexpected_context_during_restore(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _fake_thread_dpi_apis(
+        monkeypatch,
+        set_results=[0x111, 0x222],
+        verification_results=[1, 0],
+    )
+
+    with pytest.raises(RuntimeError, match="expected per-monitor-v2"):
+        with _NATIVE_THREAD_DPI_CONTEXT():
+            pass
 
 
 def test_thread_dpi_context_is_restored_when_discovery_raises(

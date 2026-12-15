@@ -9,11 +9,12 @@ import ctypes
 import logging
 import ntpath
 import sys
+from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from importlib import import_module
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -193,33 +194,30 @@ class WindowManager:
                 raise RuntimeError(
                     "Per-monitor-v2 DPI awareness is required for reliable MT5 coordinates"
                 )
-        except BaseException as setup_error:
-            try:
-                restore_previous_context()
-            except BaseException as restore_error:
-                raise BaseExceptionGroup(
-                    "DPI setup failed and the previous thread context could not be restored",
-                    [setup_error, restore_error],
-                ) from None
-            if isinstance(setup_error, RuntimeError):
-                raise
-            raise RuntimeError(
-                "Unable to verify per-monitor-v2 thread DPI awareness"
-            ) from setup_error
+        finally:
+            setup_error = sys.exception()
+            if setup_error is not None:
+                try:
+                    restore_previous_context()
+                except Exception as restore_error:
+                    raise BaseExceptionGroup(
+                        "DPI setup failed and the previous thread context could not be restored",
+                        [setup_error, restore_error],
+                    ) from None
 
         try:
             yield
-        except BaseException as operation_error:
+        finally:
+            operation_error = sys.exception()
             try:
                 restore_previous_context()
-            except BaseException as restore_error:
-                raise BaseExceptionGroup(
-                    "Window discovery failed and thread DPI restoration also failed",
-                    [operation_error, restore_error],
-                ) from None
-            raise
-        else:
-            restore_previous_context()
+            except Exception as restore_error:
+                if operation_error is not None:
+                    raise BaseExceptionGroup(
+                        "Window discovery failed and thread DPI restoration also failed",
+                        [operation_error, restore_error],
+                    ) from None
+                raise
 
     @staticmethod
     def _physical_geometry(window: Any) -> tuple[int, int, int, int, float]:

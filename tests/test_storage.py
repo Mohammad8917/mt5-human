@@ -192,6 +192,111 @@ def test_screenshot_evidence_preserves_optional_metadata(
     assert restored.integrity_hash is None
 
 
+def test_screenshot_repository_persists_region_as_json_array(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "screenshots.db")
+    repository = ScreenshotRepository()
+    evidence = VisualEvidence(
+        image_path=Path("chart.png"),
+        region=[10, 20, 640, 480],
+    )
+
+    evidence_id = repository.save(evidence)
+
+    with database.transaction() as connection:
+        stored_region = connection.execute(
+            "SELECT region FROM screenshot_evidence WHERE id = ?",
+            (evidence_id,),
+        ).fetchone()[0]
+
+    assert stored_region == "[10, 20, 640, 480]"
+    assert json.loads(stored_region) == [10, 20, 640, 480]
+
+
+@pytest.mark.parametrize(
+    "invalid_region_json",
+    [
+        "[true, 2, 3, 4]",
+        '["1", 2, 3, 4]',
+        "[1.0, 2, 3, 4]",
+        "[1, 2, 3]",
+        "[1, 2, 3, 4, 5]",
+        '{"x": 1}',
+        '"region"',
+        "42",
+        "true",
+        "not-json",
+        "[",
+    ],
+)
+def test_screenshot_repository_rejects_malformed_persisted_regions(
+    tmp_path, monkeypatch, invalid_region_json: str
+) -> None:
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "screenshots.db")
+    repository = ScreenshotRepository()
+    evidence_id = repository.save(
+        VisualEvidence(image_path=Path("chart.png"), region=(1, 2, 3, 4))
+    )
+
+    with database.transaction() as connection:
+        connection.execute(
+            "UPDATE screenshot_evidence SET region = ? WHERE id = ?",
+            (invalid_region_json, evidence_id),
+        )
+
+    with pytest.raises((TypeError, ValueError), match="stored region"):
+        repository.get_by_id(evidence_id)
+
+
+def test_screenshot_repository_restores_json_null_region_as_none(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "screenshots.db")
+    repository = ScreenshotRepository()
+    evidence_id = repository.save(VisualEvidence(image_path=Path("chart.png")))
+
+    with database.transaction() as connection:
+        connection.execute(
+            "UPDATE screenshot_evidence SET region = 'null' WHERE id = ?",
+            (evidence_id,),
+        )
+
+    restored = repository.get_by_id(evidence_id)
+    assert restored is not None
+    assert restored.region is None
+
+
+def test_screenshot_repository_rejects_sql_null_region() -> None:
+    row = (
+        "chart.png",
+        datetime(2026, 12, 14, 12, 0, tzinfo=UTC).isoformat(),
+        None,
+        None,
+    )
+    with pytest.raises(TypeError, match="stored region"):
+        ScreenshotRepository._row_to_evidence(row)
+
+
+def test_screenshot_repository_get_all_rejects_malformed_persisted_region(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "screenshots.db")
+    repository = ScreenshotRepository()
+    evidence_id = repository.save(
+        VisualEvidence(image_path=Path("chart.png"), region=(1, 2, 3, 4))
+    )
+
+    with database.transaction() as connection:
+        connection.execute(
+            "UPDATE screenshot_evidence SET region = 'true' WHERE id = ?",
+            (evidence_id,),
+        )
+
+    with pytest.raises((TypeError, ValueError), match="stored region"):
+        repository.get_all()
+
+
 def test_save_analysis_report(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "analysis.db")
     repository = AnalysisRepository()
@@ -698,6 +803,7 @@ def test_screenshot_repository_migrates_legacy_not_null_path_schema(
     restored = ScreenshotRepository().get_by_id(9)
     assert restored is not None
     assert restored.image_path == Path("legacy.png")
+    assert restored.region is None
     with database.get_connection() as migrated:
         info = migrated.execute("PRAGMA table_info(screenshot_evidence)").fetchall()
         image_path_column = next(row for row in info if row[1] == "image_path")
@@ -753,6 +859,24 @@ def test_screenshot_repository_round_trip_keeps_utc_timezone(
     assert restored.timestamp == naive.replace(tzinfo=UTC)
 
 
+def test_screenshot_repository_round_trips_validated_region(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "region-round-trip.db")
+    repository = ScreenshotRepository()
+    evidence = VisualEvidence(
+        image_path=Path("capture.png"),
+        region=[10, 20, 640, 480],
+    )
+
+    evidence_id = repository.save(evidence)
+    restored = repository.get_by_id(evidence_id)
+
+    assert restored is not None
+    assert restored.region == (10, 20, 640, 480)
+    assert type(restored.region) is tuple
+
+
 def test_restored_observation_data_remains_deeply_immutable(
     tmp_path, monkeypatch
 ) -> None:
@@ -772,3 +896,219 @@ def test_restored_observation_data_remains_deeply_immutable(
     snapshot["nested"]["labels"].append("H1")
     snapshot["nested"]["new"] = "value"
     assert restored.data == {"nested": {"labels": ["EURUSD", "M15"]}}
+
+
+@pytest.mark.parametrize(
+    "region_json",
+    [
+        "[true, 2, 3, 4]",
+        "[1.5, 2, 3, 4]",
+        '["1", 2, 3, 4]',
+        "[1, 2, 3]",
+        "not-json",
+    ],
+)
+def test_legacy_screenshot_migration_rejects_noncanonical_region_atomically(
+    tmp_path, monkeypatch, region_json: str
+) -> None:
+    path = tmp_path / "legacy-invalid-screenshot.db"
+    monkeypatch.setattr(database, "DATABASE_PATH", path)
+    with sqlite3.connect(path) as legacy:
+        legacy.execute(
+            "CREATE TABLE screenshot_evidence (id INTEGER PRIMARY KEY, "
+            "image_path TEXT NOT NULL, timestamp TEXT NOT NULL, region TEXT NOT NULL, "
+            "integrity_hash TEXT)"
+        )
+        legacy.execute(
+            "INSERT INTO screenshot_evidence VALUES "
+            "(17, 'legacy.png', '2026-12-14T12:00:00', ?, 'sha256:legacy')",
+            (region_json,),
+        )
+
+    with pytest.raises(ValueError, match="Legacy screenshot evidence 17"):
+        ScreenshotRepository().get_by_id(17)
+
+    # A rejected migration must leave the original schema and raw bytes intact.
+    with sqlite3.connect(path) as unchanged:
+        columns = unchanged.execute(
+            "PRAGMA table_info(screenshot_evidence)"
+        ).fetchall()
+        image_path_column = next(row for row in columns if row[1] == "image_path")
+        assert image_path_column[3] == 1
+        assert unchanged.execute(
+            "SELECT region FROM screenshot_evidence WHERE id = 17"
+        ).fetchone() == (region_json,)
+        assert unchanged.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' "
+            "AND name = 'screenshot_evidence_legacy'"
+        ).fetchone() is None
+
+
+@pytest.mark.parametrize("conclusion", [None, 42, False, {"text": "invalid"}])
+def test_legacy_analysis_migration_rejects_invalid_conclusion_atomically(
+    tmp_path, monkeypatch, conclusion: object
+) -> None:
+    path = tmp_path / "legacy-invalid-conclusion.db"
+    monkeypatch.setattr(database, "DATABASE_PATH", path)
+    payload = {
+        "observations": [],
+        "evidence": None,
+        "conclusion": conclusion,
+        "timestamp": "2026-12-14T12:00:00",
+    }
+    raw_json = json.dumps(payload)
+    with sqlite3.connect(path) as legacy:
+        legacy.execute(
+            "CREATE TABLE analysis_reports (id INTEGER PRIMARY KEY, report_json TEXT NOT NULL)"
+        )
+        legacy.execute(
+            "INSERT INTO analysis_reports (id, report_json) VALUES (23, ?)",
+            (raw_json,),
+        )
+
+    with pytest.raises(ValueError, match="Legacy analysis report 23"):
+        AnalysisRepository().get_by_id(23)
+
+    # The migration transaction must restore the source table on rejection.
+    with sqlite3.connect(path) as unchanged:
+        columns = unchanged.execute("PRAGMA table_info(analysis_reports)").fetchall()
+        assert [row[1] for row in columns] == ["id", "report_json"]
+        assert unchanged.execute(
+            "SELECT report_json FROM analysis_reports WHERE id = 23"
+        ).fetchone() == (raw_json,)
+        assert unchanged.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' "
+            "AND name = 'analysis_reports_legacy'"
+        ).fetchone() is None
+
+
+@pytest.mark.parametrize(
+    "region",
+    [
+        [True, 2, 3, 4],
+        [1.25, 2, 3, 4],
+        ["1", 2, 3, 4],
+        [1, 2, 3],
+    ],
+)
+def test_legacy_analysis_migration_rejects_region_without_coercion(
+    tmp_path, monkeypatch, region: list[object]
+) -> None:
+    path = tmp_path / "legacy-invalid-report-region.db"
+    monkeypatch.setattr(database, "DATABASE_PATH", path)
+    payload = {
+        "observations": [],
+        "evidence": {
+            "image_path": "legacy.png",
+            "timestamp": "2026-12-14T12:00:00",
+            "region": region,
+            "integrity_hash": "sha256:legacy",
+        },
+        "conclusion": "legacy report",
+        "timestamp": "2026-12-14T12:01:00",
+    }
+    raw_json = json.dumps(payload)
+    with sqlite3.connect(path) as legacy:
+        legacy.execute(
+            "CREATE TABLE analysis_reports (id INTEGER PRIMARY KEY, report_json TEXT NOT NULL)"
+        )
+        legacy.execute(
+            "INSERT INTO analysis_reports (id, report_json) VALUES (29, ?)",
+            (raw_json,),
+        )
+
+    with pytest.raises((TypeError, ValueError)):
+        AnalysisRepository().get_by_id(29)
+
+    with sqlite3.connect(path) as unchanged:
+        assert unchanged.execute(
+            "SELECT report_json FROM analysis_reports WHERE id = 29"
+        ).fetchone() == (raw_json,)
+        assert unchanged.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' "
+            "AND name = 'analysis_reports_legacy'"
+        ).fetchone() is None
+
+
+def test_save_does_not_commit_new_report_when_legacy_migration_is_invalid(
+    tmp_path, monkeypatch
+) -> None:
+    path = tmp_path / "legacy-invalid-save.db"
+    monkeypatch.setattr(database, "DATABASE_PATH", path)
+    payload = {
+        "observations": [],
+        "evidence": None,
+        "conclusion": 123,
+        "timestamp": "2026-12-14T12:00:00",
+    }
+    raw_json = json.dumps(payload)
+    with sqlite3.connect(path) as legacy:
+        legacy.execute(
+            "CREATE TABLE analysis_reports (id INTEGER PRIMARY KEY, report_json TEXT NOT NULL)"
+        )
+        legacy.execute(
+            "INSERT INTO analysis_reports (id, report_json) VALUES (31, ?)",
+            (raw_json,),
+        )
+
+    valid_new_report = AnalysisReport(observations=(), conclusion="new valid report")
+    with pytest.raises(ValueError, match="Legacy analysis report 31"):
+        AnalysisRepository().save(valid_new_report)
+
+    # A failed historical validation must roll back both migration and new save.
+    with sqlite3.connect(path) as unchanged:
+        assert [row[1] for row in unchanged.execute(
+            "PRAGMA table_info(analysis_reports)"
+        ).fetchall()] == ["id", "report_json"]
+        assert unchanged.execute(
+            "SELECT report_json FROM analysis_reports WHERE id = 31"
+        ).fetchone() == (raw_json,)
+        assert unchanged.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' "
+            "AND name = 'analysis_reports_legacy'"
+        ).fetchone() is None
+
+
+def test_legacy_analysis_migration_rolls_back_prior_rows_when_later_row_is_invalid(
+    tmp_path, monkeypatch
+) -> None:
+    path = tmp_path / "legacy-multirow-rollback.db"
+    monkeypatch.setattr(database, "DATABASE_PATH", path)
+    valid_payload = {
+        "observations": [],
+        "evidence": None,
+        "conclusion": "",
+        "timestamp": "2026-12-14T12:00:00",
+    }
+    invalid_payload = {
+        "observations": [],
+        "evidence": None,
+        "conclusion": ["not", "a", "string"],
+        "timestamp": "2026-12-14T12:01:00",
+    }
+    valid_json = json.dumps(valid_payload)
+    invalid_json = json.dumps(invalid_payload)
+    with sqlite3.connect(path) as legacy:
+        legacy.execute(
+            "CREATE TABLE analysis_reports (id INTEGER PRIMARY KEY, report_json TEXT NOT NULL)"
+        )
+        legacy.executemany(
+            "INSERT INTO analysis_reports (id, report_json) VALUES (?, ?)",
+            [(1, valid_json), (2, invalid_json)],
+        )
+
+    with pytest.raises(ValueError, match="Legacy analysis report 2"):
+        AnalysisRepository().get_all()
+
+    # Row 1 was valid and processed first; its attempted insert must also roll back.
+    with sqlite3.connect(path) as unchanged:
+        assert unchanged.execute(
+            "SELECT id, report_json FROM analysis_reports ORDER BY id"
+        ).fetchall() == [(1, valid_json), (2, invalid_json)]
+        assert [row[1] for row in unchanged.execute(
+            "PRAGMA table_info(analysis_reports)"
+        ).fetchall()] == ["id", "report_json"]
+        assert unchanged.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' "
+            "AND name = 'analysis_reports_legacy'"
+        ).fetchone() is None

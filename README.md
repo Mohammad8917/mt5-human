@@ -24,7 +24,7 @@ The chart reader currently extracts visible labels only. It does not perform tec
 
 ## Run
 
-Use Python 3.13 or newer. On Windows, ensure MetaTrader 5 and Tesseract OCR are installed and that Tesseract is available on `PATH`.
+Use Python 3.13.17, matching the exact `requires-python = "==3.13.17"` constraint in `pyproject.toml`. On Windows, ensure MetaTrader 5 and Tesseract OCR are installed and that Tesseract is available on `PATH`.
 
 Install the project and development dependencies:
 
@@ -113,4 +113,4 @@ src/mt5_human/
 - The interaction permission policy is deny-first. Authorization decisions are published as audit-only events with `execution_performed=false`; authorization is not execution. A general mouse/keyboard executor is intentionally not part of this workflow and must not be added without a separately reviewed action contract, target validation, and human-confirmation boundary.
 - Chart interpretation is limited to OCR-derived symbol and timeframe labels.
 - Advanced market-structure analysis, signals, backtesting, and automated trading are not implemented. Automated order execution is prohibited by design.
-- Unit and integration tests verify software behavior; a successful live run on the target Windows machine is still required to validate the installed MT5 terminal, window title, Tesseract languages, display geometry, and screenshot quality.
+- Automated unit and integration tests verify software behavior, including the capture-to-analysis pipeline with test-controlled dependencies and data. A successful live run on the target Windows machine is still required to validate the installed MT5 terminal, actual window discovery/focus, configured Tesseract languages, display geometry, and screenshot/OCR quality. CI success does not establish that live-terminal acceptance has passed.

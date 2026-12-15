@@ -229,7 +229,7 @@ class ScreenshotRepository:
         if region_data is None:
             return None
         if not isinstance(region_data, list):
-            raise ValueError("stored region must be a JSON array or null")
+            raise TypeError("stored region must be a JSON array or null")
         if len(region_data) != 4:
             raise ValueError("stored region must contain exactly four integers")
         if any(type(value) is not int for value in region_data):

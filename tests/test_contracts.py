@@ -261,6 +261,11 @@ def test_visual_evidence_preserves_dataclass_api(tmp_path: Path) -> None:
         "region",
         "integrity_hash",
     )
+    region_field = next(item for item in fields(VisualEvidence) if item.name == "region")
+    assert region_field.type == tuple[int, int, int, int] | None
+    assert inspect.signature(VisualEvidence).parameters["region"].annotation == (
+        tuple[int, int, int, int] | None
+    )
     assert asdict(evidence)["region"] == (10, 20, 100, 200)
     assert replace(evidence, region=(1, 2, 3, 4)).region == (1, 2, 3, 4)
     assert evidence == VisualEvidence(
@@ -321,11 +326,13 @@ def test_region_rejects_non_exact_integer_members(
         )
 
 
-def test_region_annotation_accepts_mutable_input_without_exposing_mutability(
+def test_region_runtime_accepts_mutable_input_without_exposing_mutability(
     tmp_path: Path,
 ) -> None:
     source = [10, 20, 100, 200]
-    evidence = VisualEvidence(image_path=tmp_path / "capture.png", region=source)
+    evidence = VisualEvidence(  # type: ignore[arg-type]
+        image_path=tmp_path / "capture.png", region=source
+    )
     source[0] = 999
 
     assert evidence.region == (10, 20, 100, 200)
@@ -334,7 +341,9 @@ def test_region_annotation_accepts_mutable_input_without_exposing_mutability(
 
 def test_region_list_is_normalized_to_independent_tuple(tmp_path: Path) -> None:
     source = [10, 20, 100, 200]
-    evidence = VisualEvidence(image_path=tmp_path / "capture.png", region=source)
+    evidence = VisualEvidence(  # type: ignore[arg-type]
+        image_path=tmp_path / "capture.png", region=source
+    )
     source[0] = 999
     source.append(300)
 

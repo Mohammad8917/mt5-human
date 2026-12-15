@@ -20,7 +20,7 @@ class VisualEvidence:
 
     image_path: Path | None
     timestamp: datetime = field(default_factory=lambda: datetime.now(UTC))
-    region: tuple[int, int, int, int] | list[int] | None = None
+    region: tuple[int, int, int, int] | None = None
     integrity_hash: str | None = None
 
     def __post_init__(self) -> None:

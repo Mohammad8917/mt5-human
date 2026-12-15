@@ -1067,3 +1067,48 @@ def test_save_does_not_commit_new_report_when_legacy_migration_is_invalid(
             "SELECT name FROM sqlite_master WHERE type = 'table' "
             "AND name = 'analysis_reports_legacy'"
         ).fetchone() is None
+
+
+def test_legacy_analysis_migration_rolls_back_prior_rows_when_later_row_is_invalid(
+    tmp_path, monkeypatch
+) -> None:
+    path = tmp_path / "legacy-multirow-rollback.db"
+    monkeypatch.setattr(database, "DATABASE_PATH", path)
+    valid_payload = {
+        "observations": [],
+        "evidence": None,
+        "conclusion": "",
+        "timestamp": "2026-12-14T12:00:00",
+    }
+    invalid_payload = {
+        "observations": [],
+        "evidence": None,
+        "conclusion": ["not", "a", "string"],
+        "timestamp": "2026-12-14T12:01:00",
+    }
+    valid_json = json.dumps(valid_payload)
+    invalid_json = json.dumps(invalid_payload)
+    with sqlite3.connect(path) as legacy:
+        legacy.execute(
+            "CREATE TABLE analysis_reports (id INTEGER PRIMARY KEY, report_json TEXT NOT NULL)"
+        )
+        legacy.executemany(
+            "INSERT INTO analysis_reports (id, report_json) VALUES (?, ?)",
+            [(1, valid_json), (2, invalid_json)],
+        )
+
+    with pytest.raises(ValueError, match="Legacy analysis report 2"):
+        AnalysisRepository().get_all()
+
+    # Row 1 was valid and processed first; its attempted insert must also roll back.
+    with sqlite3.connect(path) as unchanged:
+        assert unchanged.execute(
+            "SELECT id, report_json FROM analysis_reports ORDER BY id"
+        ).fetchall() == [(1, valid_json), (2, invalid_json)]
+        assert [row[1] for row in unchanged.execute(
+            "PRAGMA table_info(analysis_reports)"
+        ).fetchall()] == ["id", "report_json"]
+        assert unchanged.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' "
+            "AND name = 'analysis_reports_legacy'"
+        ).fetchone() is None

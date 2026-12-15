@@ -1513,6 +1513,40 @@ def test_non_windows_dpi_awareness_is_a_noop(monkeypatch: pytest.MonkeyPatch) ->
     _NATIVE_ENABLE_PER_MONITOR_DPI_AWARENESS()
 
 
+def test_find_mt5_window_fails_closed_before_enumeration_when_dpi_setup_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Window discovery must not run when exact PMv2 awareness is unavailable."""
+    calls: list[str] = []
+
+    def fail_dpi_setup() -> None:
+        calls.append("dpi")
+        raise RuntimeError("Per-monitor-v2 DPI context is required")
+
+    def enumerate_windows(title: str) -> list[object]:
+        calls.append("enumerate")
+        return []
+
+    monkeypatch.setattr(
+        WindowManager,
+        "_enable_per_monitor_dpi_awareness",
+        staticmethod(fail_dpi_setup),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "pygetwindow",
+        SimpleNamespace(getWindowsWithTitle=enumerate_windows),
+    )
+
+    with pytest.raises(
+        RuntimeError,
+        match="Per-monitor-v2 DPI context is required",
+    ):
+        WindowManager().find_mt5_window()
+
+    assert calls == ["dpi"]
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="native DPI APIs require Windows")
 def test_dpi_awareness_rejects_when_host_query_apis_are_unavailable(
     monkeypatch: pytest.MonkeyPatch,

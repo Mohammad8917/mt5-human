@@ -47,6 +47,43 @@ This baseline is no longer an empty package scaffold. The source tree contains a
 3. Preserve source-image/OCR provenance for every reported label.
 4. Do not describe the chart reader as a technical-analysis or market-structure engine.
 
+### Planned capability — Adaptive chart framing and multi-timeframe evidence (PROD-008 / PROD-009)
+
+**Status: OPEN — requirements documented; implementation and live acceptance are not proven.** This capability is not part of the current vertical slice described above.
+
+The intended default review sequence is H4 → H1 → M15 → M5:
+- **H4:** primary structure, broader direction, significant swing highs/lows, and major ranges.
+- **H1:** intermediate structure, support/resistance, breakouts, and structure changes.
+- **M15:** setup confirmation, price-action detail, liquidity, and reactions around relevant areas.
+- **M5:** finer inspection of short-term price behavior. Preserve the existing M5 visible-label recognition; do not treat it as proof of timeframe navigation.
+
+The four timeframes are defaults, not a closed list. The active symbol and terminal must be checked for actual timeframe availability. User-selected settings must not be silently overwritten.
+
+The future workflow must be ordered and evidence-bound:
+
+1. Select the timeframe for a stated analysis purpose and record why it is needed.
+2. Change timeframe only through the visible MT5 UI under a separately reviewed, narrowly scoped interaction contract.
+3. Independently re-observe and verify the actual symbol and timeframe; fail closed if either is ambiguous or differs from expectation.
+4. Prepare the chart view under PROD-008 only when necessary: horizontal zoom/candle density, vertical price scale, and historical position. Do not make arbitrary or repeated adjustments.
+5. Revalidate chart readability, symbol/timeframe, relevant price/time region, and preservation of user-drawn objects.
+6. Capture a fresh final screenshot only after successful validation; hash it and bind it to timestamp, OCR, observation, and analysis-report records.
+7. Reject stale, incomplete, mismatched, ambiguous, or hash-invalid evidence. Never attribute a screenshot or analysis to a timeframe that was not independently verified.
+
+**Dependencies and constraints**
+- PROD-009 depends on PROD-008, the existing window discovery/focus and screen-capture path, OCR/ChartReader, and the screenshot/observation/report persistence contracts.
+- The current interaction policy is authorization-only/audit-only. An allow-listed action is not executed. A general mouse/keyboard executor is not present and must not be assumed; any required UI execution needs a reviewed action contract, target validation, fail-closed handling, and human-confirmation boundary.
+- MT5 Python API, MQL5 bridge, or direct internal chart-state manipulation must not be used to claim or perform the required visual UI change.
+- Manual user interaction must be detected; the application must not compete with the user or overwrite their explicit choices.
+- User chart objects and annotations must be preserved.
+- Automated trading remains prohibited; `automated_order_execution=false` and `human_confirmation_required=true` remain unchanged.
+
+**Exit evidence**
+- Unit/integration tests for supported/unsupported timeframes, failed or ambiguous UI transitions, manual user changes, stale screenshots, OCR mismatch, capture/hash failures, restoration, and prevention of unnecessary switching/capture.
+- Real Windows/MT5 acceptance on one exact source SHA, recording terminal build, symbol, actual timeframe transition sequence, before/after screenshots, hashes, OCR output, timestamps, SQLite identifiers, and raw run output.
+- Independent review of the evidence. CI or the existence of tests alone cannot close PROD-008 or PROD-009.
+
+The detailed requirements and acceptance criteria remain in the Engineering Debt Register. Do not mark either finding closed until its own evidence is reviewed.
+
 ### Gate 3 — Data and application reliability
 
 1. Verify runtime database and screenshot paths remain outside the tracked source tree.

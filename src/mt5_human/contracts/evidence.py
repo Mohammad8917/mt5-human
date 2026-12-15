@@ -7,11 +7,10 @@ Python: 3.13.17
 Author: hasanzadeh
 """
 
-import typing
-
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
+import typing
 
 from mt5_human.contracts.time import normalize_utc
 

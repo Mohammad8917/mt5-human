@@ -169,7 +169,7 @@ class WindowManager:
                     per_monitor_v2,
                 ):
                     raise RuntimeError(
-                        "Windows did not restore from the expected per-monitor-v2 thread context"
+                        "Windows failed to restore the previous thread DPI context: displaced context was not PMv2"
                     )
                 restored_context = get_context()
                 if not restored_context or not contexts_equal(

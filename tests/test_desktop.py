@@ -96,6 +96,61 @@ def test_thread_dpi_context_is_set_verified_and_restored(
     assert len(comparisons) == 3
 
 
+def test_find_mt5_window_holds_pmv2_for_discovery_and_restores_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from ctypes import wintypes
+
+    user32, calls, _comparisons = _fake_thread_dpi_apis(monkeypatch)
+    monkeypatch.setattr(
+        WindowManager,
+        "_enable_per_monitor_dpi_awareness",
+        staticmethod(_NATIVE_THREAD_DPI_CONTEXT),
+    )
+    window = SimpleNamespace(title="MetaTrader 5", _hWnd=321)
+
+    def enumerate_windows(title: str) -> list[object]:
+        assert user32.GetThreadDpiAwarenessContext() == wintypes.HANDLE(-4).value
+        return [window]
+
+    monkeypatch.setitem(
+        sys.modules,
+        "pygetwindow",
+        SimpleNamespace(getWindowsWithTitle=enumerate_windows),
+    )
+    monkeypatch.setattr(
+        WindowManager,
+        "_window_process_id",
+        staticmethod(lambda handle: 456),
+    )
+    monkeypatch.setattr(
+        WindowManager,
+        "_process_executable_path",
+        staticmethod(
+            lambda process_id: Path(
+                r"C:\\Program Files\\MetaTrader 5\\terminal64.exe"
+            )
+        ),
+    )
+
+    def physical_geometry(candidate: object) -> tuple[int, int, int, int, float]:
+        assert user32.GetThreadDpiAwarenessContext() == wintypes.HANDLE(-4).value
+        return 10, 20, 1280, 720, 1.0
+
+    monkeypatch.setattr(
+        WindowManager,
+        "_physical_geometry",
+        staticmethod(physical_geometry),
+    )
+
+    result = WindowManager().find_mt5_window()
+
+    assert result is not None
+    assert result.window_handle == 321
+    assert user32.GetThreadDpiAwarenessContext() == 0x111
+    assert len(calls) == 2
+
+
 def test_thread_dpi_context_fails_when_verification_api_is_missing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

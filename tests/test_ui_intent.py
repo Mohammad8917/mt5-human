@@ -23,9 +23,7 @@ def make_target(**overrides: object) -> WindowTarget:
     values: dict[str, object] = {
         "window_handle": 1234,
         "process_id": 5678,
-        "executable_path": (
-            r"C:\Program Files\MetaTrader 5\terminal64.exe"
-        ),
+        "executable_path": r"C:\Program Files\MetaTrader 5\terminal64.exe",
         "title": "MetaTrader 5 - Demo",
     }
     values.update(overrides)
@@ -50,6 +48,21 @@ def make_intent(
     }
     values.update(overrides)
     return UIIntent(**values)  # type: ignore[arg-type]
+
+
+def make_audit_event(
+    decision: AuditDecision,
+    *,
+    execution_performed: bool = False,
+) -> IntentAuditEvent:
+    return IntentAuditEvent(
+        intent_id="intent-001",
+        action=UIAction.SWITCH_TIMEFRAME,
+        decision=decision,
+        target=make_target(),
+        reason="Review the higher timeframe context",
+        execution_performed=execution_performed,
+    )
 
 
 def test_window_target_requires_exact_native_identity() -> None:
@@ -114,11 +127,17 @@ def test_timeframe_switch_intent_rejects_no_op_transition() -> None:
         make_intent(requested_timeframe="M5")
 
 
+def test_timeframe_switch_intent_exposes_exact_expected_result() -> None:
+    intent = make_intent()
+    assert intent.expected_result_chart == ChartState("XAUUSD", "H4")
+
+
 @pytest.mark.parametrize("action", [UIAction.ZOOM_IN, UIAction.ZOOM_OUT])
-def test_zoom_intents_do_not_accept_timeframe_target(action: UIAction) -> None:
+def test_zoom_intents_preserve_observed_chart_labels(action: UIAction) -> None:
     intent = make_intent(action)
     assert intent.requested_timeframe is None
     assert intent.expected_chart == ChartState("XAUUSD", "M5")
+    assert intent.expected_result_chart == ChartState("XAUUSD", "M5")
 
 
 def test_non_timeframe_intent_rejects_timeframe_target() -> None:
@@ -181,21 +200,14 @@ def test_cancellation_token_starts_active_and_can_be_cancelled() -> None:
 
 
 def test_authorization_audit_does_not_claim_execution() -> None:
-    event = IntentAuditEvent(
-        intent_id="intent-001",
-        action=UIAction.SWITCH_TIMEFRAME,
-        decision=AuditDecision.AUTHORIZED,
-    )
+    event = make_audit_event(AuditDecision.AUTHORIZED)
     assert event.execution_performed is False
+    assert event.target == make_target()
 
 
 def test_completed_audit_requires_execution_evidence() -> None:
     with pytest.raises(ValueError, match="execution_performed=True"):
-        IntentAuditEvent(
-            intent_id="intent-001",
-            action=UIAction.SWITCH_TIMEFRAME,
-            decision=AuditDecision.COMPLETED,
-        )
+        make_audit_event(AuditDecision.COMPLETED)
 
 
 @pytest.mark.parametrize(
@@ -206,19 +218,12 @@ def test_non_execution_audit_decisions_cannot_claim_execution(
     decision: AuditDecision,
 ) -> None:
     with pytest.raises(ValueError, match="must not claim execution"):
-        IntentAuditEvent(
-            intent_id="intent-001",
-            action=UIAction.ZOOM_IN,
-            decision=decision,
-            execution_performed=True,
-        )
+        make_audit_event(decision, execution_performed=True)
 
 
 def test_failed_audit_can_record_uncertain_execution_state() -> None:
-    event = IntentAuditEvent(
-        intent_id="intent-001",
-        action=UIAction.ZOOM_IN,
-        decision=AuditDecision.FAILED,
+    event = make_audit_event(
+        AuditDecision.FAILED,
         execution_performed=True,
     )
     assert event.decision is AuditDecision.FAILED

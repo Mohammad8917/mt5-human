@@ -245,7 +245,9 @@ def test_show_report(capsys) -> None:
     output = capsys.readouterr().out
     assert "ساختار بازار صعودی است" in output
     assert "observations=2" in output
-    expected_local_timestamp = datetime(2026, 12, 12, 10, 32, tzinfo=UTC).astimezone().isoformat()
+    expected_local_timestamp = datetime(
+        2026, 12, 12, 10, 32, tzinfo=UTC
+    ).astimezone().isoformat()
     assert expected_local_timestamp in output
     assert "evidence=none" in output
 

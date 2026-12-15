@@ -1204,6 +1204,77 @@ def test_activate_fails_closed_when_maximize_does_not_complete(
 
 
 
+@pytest.mark.parametrize(
+    ("initial_state", "expected_stage"),
+    [
+        ((True, False), "before restore"),
+        ((False, False), "before maximize"),
+        ((False, True), "before foreground activation"),
+    ],
+)
+def test_activate_rejects_window_identity_change_before_native_action(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    initial_state: tuple[bool, bool],
+    expected_stage: str,
+) -> None:
+    """A reused HWND is never acted on after its owning PID changes."""
+    calls: list[str] = []
+    process_lookups = 0
+
+    def current_process_id(handle: int) -> int:
+        nonlocal process_lookups
+        process_lookups += 1
+        return 456 if process_lookups == 1 else 999
+
+    target = SimpleNamespace(
+        title="MetaTrader 5",
+        _hWnd=321,
+        activate=lambda: calls.append("activate"),
+    )
+    monkeypatch.setattr(
+        WindowManager,
+        "_window_process_id",
+        staticmethod(current_process_id),
+    )
+    monkeypatch.setattr(
+        WindowFocus,
+        "_window_state",
+        staticmethod(lambda handle: initial_state),
+    )
+    monkeypatch.setattr(
+        WindowFocus,
+        "_show_window",
+        staticmethod(lambda handle, command: calls.append(f"show:{command}")),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "pygetwindow",
+        SimpleNamespace(
+            getWindowsWithTitle=lambda title: [target],
+            getActiveWindow=lambda: target,
+        ),
+    )
+
+    with caplog.at_level(logging.ERROR):
+        result = WindowFocus().activate(
+            WindowInfo(
+                "MetaTrader 5",
+                10,
+                20,
+                1280,
+                720,
+                window_handle=321,
+                process_id=456,
+            )
+        )
+
+    assert result is False
+    assert calls == []
+    assert expected_stage in caplog.text
+    assert process_lookups == 2
+
+
 def test_activate_returns_false_when_foreground_activation_is_denied(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,

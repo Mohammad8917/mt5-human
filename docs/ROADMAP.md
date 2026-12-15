@@ -49,7 +49,7 @@ This baseline is no longer an empty package scaffold. The source tree contains a
 
 ### Planned capability — Adaptive chart framing and multi-timeframe evidence (PROD-008 / PROD-009)
 
-**Status: OPEN — requirements documented; implementation and live acceptance are not proven.** This capability is not part of the current vertical slice described above.
+**Status: OPEN — the stage A typed intent contract and offline tests have been authored on `feature/typed-ui-intent-contract-20261215`; local verification is pending, no executor exists, and live acceptance is not proven.** This capability is not part of the current vertical slice described above.
 
 The intended default review sequence is H4 → H1 → M15 → M5:
 - **H4:** primary structure, broader direction, significant swing highs/lows, and major ranges.
@@ -80,6 +80,8 @@ The future workflow must be ordered and evidence-bound:
 **Implementation sequence and stop conditions**
 
 A. **Contract and offline verification:** define a narrowly typed UI intent, destination identity checks, preconditions, observable postconditions, cancellation, fail-closed behavior, and audit events. Add deterministic tests for positive, negative, boundary, and failure cases. Do not send real desktop input in this stage.
+
+**Current implementation snapshot (2026-12-15):** `src/mt5_human/interaction/ui_intent.py` and `tests/test_ui_intent.py` have been added on `feature/typed-ui-intent-contract-20261215` (implementation commits `a227c53cb03b44fafc38325efe6b0c5b22234669` and `5e7ede387de02e8b254a0499568ce08c79a24e14`). The contract currently models only `switch_timeframe`, `zoom_in`, and `zoom_out`; it adds no executor, no desktop input, and no dependency. Offline test execution, Ruff, Mypy, and CI remain pending; this does not authorize stage C.
 
 B. **Environment gates:** complete Gate 1 (live Windows/MT5 acceptance) and Gate 2 (OCR/chart-label reliability) on the exact source SHA intended for testing. If either gate is blocked or evidence is incomplete, do not enable chart-control execution.
 

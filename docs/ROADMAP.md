@@ -77,6 +77,18 @@ The future workflow must be ordered and evidence-bound:
 - User chart objects and annotations must be preserved.
 - Automated trading remains prohibited; `automated_order_execution=false` and `human_confirmation_required=true` remain unchanged.
 
+**Implementation sequence and stop conditions**
+
+A. **Contract and offline verification:** define a narrowly typed UI intent, destination identity checks, preconditions, observable postconditions, cancellation, fail-closed behavior, and audit events. Add deterministic tests for positive, negative, boundary, and failure cases. Do not send real desktop input in this stage.
+
+B. **Environment gates:** complete Gate 1 (live Windows/MT5 acceptance) and Gate 2 (OCR/chart-label reliability) on the exact source SHA intended for testing. If either gate is blocked or evidence is incomplete, do not enable chart-control execution.
+
+C. **Bounded live interaction:** only after design review and required gates pass, validate one narrowly scoped visual action at a time against the exact MT5 HWND/PID/executable identity and foreground state. Re-observe the actual result; no blind retries or arbitrary coordinate execution.
+
+D. **Multi-timeframe and adaptive framing:** verify H4, H1, M15, and preserved M5 transitions one by one; then test PROD-008 framing changes. Each accepted view must have a fresh screenshot, SHA-256, OCR, timestamp, and linked SQLite observation/report identifiers, followed by independent review.
+
+Authorization is not execution. The current `Application.authorize_interaction` publishes `execution_performed=false`; this audit-only behavior must not be reinterpreted as a successful UI action. The existing allow-list does not constitute an executor. The detailed implementation-readiness audit and required executor contract are recorded under PROD-009 in the Engineering Debt Register.
+
 **Exit evidence**
 - Unit/integration tests for supported/unsupported timeframes, failed or ambiguous UI transitions, manual user changes, stale screenshots, OCR mismatch, capture/hash failures, restoration, and prevention of unnecessary switching/capture.
 - Real Windows/MT5 acceptance on one exact source SHA, recording terminal build, symbol, actual timeframe transition sequence, before/after screenshots, hashes, OCR output, timestamps, SQLite identifiers, and raw run output.

@@ -70,8 +70,13 @@ class WindowTarget:
             if value <= 0:
                 raise ValueError(f"{name} must be a positive integer")
 
-        if not isinstance(self.executable_path, str) or not self.executable_path.strip():
-            raise ValueError("executable_path must be a non-empty absolute Windows path")
+        if (
+            not isinstance(self.executable_path, str)
+            or not self.executable_path.strip()
+        ):
+            raise ValueError(
+                "executable_path must be a non-empty absolute Windows path"
+            )
         executable = PureWindowsPath(self.executable_path)
         if not executable.is_absolute():
             raise ValueError("executable_path must be an absolute Windows path")
@@ -161,6 +166,18 @@ class UIIntent:
             )
 
     @property
+    def expected_result_chart(self) -> ChartState:
+        """Return the exact symbol/timeframe pair that must be observed afterward."""
+        return ChartState(
+            symbol=self.expected_chart.symbol,
+            timeframe=(
+                self.requested_timeframe
+                if self.requested_timeframe is not None
+                else self.expected_chart.timeframe
+            ),
+        )
+
+    @property
     def required_preconditions(self) -> tuple[IntentPrecondition, ...]:
         """Return the mandatory checks; no precondition is implicitly satisfied."""
         return (
@@ -216,6 +233,8 @@ class IntentAuditEvent:
     intent_id: str
     action: UIAction
     decision: AuditDecision
+    target: WindowTarget
+    reason: str
     execution_performed: bool = False
     occurred_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
@@ -227,6 +246,10 @@ class IntentAuditEvent:
             raise TypeError("action must be a UIAction")
         if not isinstance(self.decision, AuditDecision):
             raise TypeError("decision must be an AuditDecision")
+        if not isinstance(self.target, WindowTarget):
+            raise TypeError("target must be a WindowTarget")
+        if not isinstance(self.reason, str) or not self.reason.strip():
+            raise ValueError("reason must be a non-empty string")
         if not isinstance(self.execution_performed, bool):
             raise TypeError("execution_performed must be a boolean")
         if not isinstance(self.occurred_at, datetime):

@@ -16,9 +16,6 @@ from pathlib import Path
 from mt5_human.contracts.time import normalize_utc
 
 
-type RegionInput = tuple[int, int, int, int] | list[int] | None
-
-
 class _FactoryDefault(datetime):
     """Represent a dataclass default-factory marker in the public signature."""
 
@@ -47,7 +44,7 @@ class VisualEvidence:
         self,
         image_path: Path | None,
         timestamp: datetime = _DEFAULT_TIMESTAMP,
-        region: RegionInput = None,
+        region: tuple[int, int, int, int] | list[int] | None = None,
         integrity_hash: str | None = None,
     ) -> None:
         """Accept mutable region input while retaining canonical dataclass fields."""

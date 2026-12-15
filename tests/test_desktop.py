@@ -147,7 +147,7 @@ def test_thread_dpi_context_rejects_unexpected_context_during_restore(
         verification_results=[1, 0],
     )
 
-    with pytest.raises(RuntimeError, match="expected per-monitor-v2"):
+    with pytest.raises(RuntimeError, match="displaced context was not PMv2"):
         with _NATIVE_THREAD_DPI_CONTEXT():
             pass
 

@@ -7,12 +7,15 @@ Python: 3.13.17+
 
 import ctypes
 import logging
+import os
+import platform
 import sys
 from dataclasses import FrozenInstanceError
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, ClassVar, Self
+from unittest.mock import Mock
 
 import pytest
 
@@ -20,6 +23,222 @@ from mt5_human.desktop.desktop_state import DesktopState
 from mt5_human.desktop.screen_capture import ScreenCapture
 from mt5_human.desktop.window_focus import WindowFocus
 from mt5_human.desktop.window_manager import WindowInfo, WindowManager
+
+_NATIVE_THREAD_DPI_CONTEXT = WindowManager._enable_per_monitor_dpi_awareness
+
+
+@pytest.fixture(autouse=True)
+def isolate_native_dpi_awareness(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep discovery tests independent of the host thread DPI context."""
+    from contextlib import nullcontext
+
+    monkeypatch.setattr(
+        WindowManager,
+        "_enable_per_monitor_dpi_awareness",
+        staticmethod(lambda: nullcontext()),
+    )
+
+
+def _fake_thread_dpi_apis(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    initial_context: int = 0x111,
+    set_results: list[int] | None = None,
+    verification_results: list[int] | None = None,
+) -> tuple[SimpleNamespace, list[int], list[int]]:
+    """Install deterministic thread-context API doubles and expose their state."""
+    from mt5_human.desktop import window_manager as module
+
+    monkeypatch.setattr(module.sys, "platform", "win32")
+    state = {"current": initial_context}
+    set_calls: list[int] = []
+    comparisons: list[int] = []
+    results = iter(set_results or [initial_context, 0xFFFFFFFFFFFFFFFC])
+    verifications = iter(verification_results or [1, 1, 1])
+
+    def set_context(context: Any) -> int:
+        value = context.value
+        set_calls.append(value)
+        result = next(results)
+        if result:
+            state["current"] = value if value == 0xFFFFFFFFFFFFFFFC else initial_context
+        return ctypes.c_void_p(result)
+
+    def get_context() -> int:
+        return state["current"]
+
+    def contexts_equal(left: Any, right: Any) -> int:
+        comparisons.append(1)
+        return next(verifications)
+
+    user32 = SimpleNamespace(
+        SetThreadDpiAwarenessContext=set_context,
+        GetThreadDpiAwarenessContext=get_context,
+        AreDpiAwarenessContextsEqual=contexts_equal,
+    )
+    monkeypatch.setattr(
+        module.ctypes,
+        "windll",
+        SimpleNamespace(user32=user32),
+        raising=False,
+    )
+    return user32, set_calls, comparisons
+
+
+def test_thread_dpi_context_is_set_verified_and_restored(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from ctypes import wintypes
+
+    _user32, calls, comparisons = _fake_thread_dpi_apis(monkeypatch)
+
+    with _NATIVE_THREAD_DPI_CONTEXT():
+        assert calls == [wintypes.HANDLE(-4).value]
+    assert calls == [wintypes.HANDLE(-4).value, 0x111]
+    assert len(comparisons) == 3
+
+
+def test_find_mt5_window_holds_pmv2_for_discovery_and_restores_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from ctypes import wintypes
+
+    user32, calls, _comparisons = _fake_thread_dpi_apis(monkeypatch)
+    monkeypatch.setattr(
+        WindowManager,
+        "_enable_per_monitor_dpi_awareness",
+        staticmethod(_NATIVE_THREAD_DPI_CONTEXT),
+    )
+    window = SimpleNamespace(title="MetaTrader 5", _hWnd=321)
+
+    def enumerate_windows(title: str) -> list[object]:
+        assert user32.GetThreadDpiAwarenessContext() == wintypes.HANDLE(-4).value
+        return [window]
+
+    monkeypatch.setitem(
+        sys.modules,
+        "pygetwindow",
+        SimpleNamespace(getWindowsWithTitle=enumerate_windows),
+    )
+    monkeypatch.setattr(
+        WindowManager,
+        "_window_process_id",
+        staticmethod(lambda handle: 456),
+    )
+    monkeypatch.setattr(
+        WindowManager,
+        "_process_executable_path",
+        staticmethod(
+            lambda process_id: Path(
+                r"C:\\Program Files\\MetaTrader 5\\terminal64.exe"
+            )
+        ),
+    )
+
+    def physical_geometry(candidate: object) -> tuple[int, int, int, int, float]:
+        assert user32.GetThreadDpiAwarenessContext() == wintypes.HANDLE(-4).value
+        return 10, 20, 1280, 720, 1.0
+
+    monkeypatch.setattr(
+        WindowManager,
+        "_physical_geometry",
+        staticmethod(physical_geometry),
+    )
+
+    result = WindowManager().find_mt5_window()
+
+    assert result is not None
+    assert result.window_handle == 321
+    assert user32.GetThreadDpiAwarenessContext() == 0x111
+    assert len(calls) == 2
+
+
+def test_thread_dpi_context_fails_when_verification_api_is_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from mt5_human.desktop import window_manager as module
+
+    monkeypatch.setattr(module.sys, "platform", "win32")
+    monkeypatch.setattr(
+        module.ctypes,
+        "windll",
+        SimpleNamespace(user32=SimpleNamespace()),
+        raising=False,
+    )
+
+    with pytest.raises(RuntimeError, match="lifecycle cannot be verified"), _NATIVE_THREAD_DPI_CONTEXT():
+        pytest.fail("discovery must not run without DPI verification APIs")
+
+
+def test_thread_dpi_context_setup_failure_fails_closed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _fake_thread_dpi_apis(monkeypatch, set_results=[0])
+
+    with pytest.raises(RuntimeError, match="Unable to set the calling thread"), _NATIVE_THREAD_DPI_CONTEXT():
+        pytest.fail("discovery must not run after DPI setup failure")
+
+
+def test_thread_dpi_context_verification_failure_restores_previous_context(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _user32, calls, _comparisons = _fake_thread_dpi_apis(
+        monkeypatch,
+        verification_results=[0, 1, 1],
+    )
+
+    with pytest.raises(RuntimeError, match="Per-monitor-v2 DPI awareness is required"), _NATIVE_THREAD_DPI_CONTEXT():
+        pytest.fail("unverified DPI context must not enter discovery")
+    assert len(calls) == 2
+
+
+def test_thread_dpi_context_rejects_unexpected_context_during_restore(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _fake_thread_dpi_apis(
+        monkeypatch,
+        set_results=[0x111, 0x222],
+        verification_results=[1, 0],
+    )
+
+    with pytest.raises(RuntimeError, match="displaced context was not PMv2"), _NATIVE_THREAD_DPI_CONTEXT():
+        pass
+
+
+def test_thread_dpi_context_is_restored_when_discovery_raises(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _user32, calls, _comparisons = _fake_thread_dpi_apis(monkeypatch)
+
+    with pytest.raises(ValueError, match="discovery failure"), _NATIVE_THREAD_DPI_CONTEXT():
+        raise ValueError("discovery failure")
+    assert len(calls) == 2
+
+
+def test_thread_dpi_context_preserves_discovery_and_restore_failures(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _fake_thread_dpi_apis(monkeypatch, set_results=[0x111, 0])
+
+    with pytest.raises(BaseExceptionGroup) as error, _NATIVE_THREAD_DPI_CONTEXT():
+        raise ValueError("primary discovery failure")
+
+    messages = [str(item) for item in error.value.exceptions]
+    assert any("primary discovery failure" in message for message in messages)
+    assert any("failed to restore" in message for message in messages)
+
+
+def test_thread_dpi_context_restore_failure_is_reported(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _user32, calls, _comparisons = _fake_thread_dpi_apis(
+        monkeypatch,
+        set_results=[0x111, 0],
+    )
+
+    with pytest.raises(RuntimeError, match="failed to restore the previous thread DPI context"), _NATIVE_THREAD_DPI_CONTEXT():
+        pass
+    assert len(calls) == 2
 
 
 def test_window_info_retains_window_geometry() -> None:
@@ -86,51 +305,6 @@ def test_find_mt5_window_returns_window_info(monkeypatch: pytest.MonkeyPatch) ->
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="native DPI APIs require Windows")
-def test_existing_per_monitor_dpi_context_is_accepted(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """An existing per-monitor-v2 host context is accepted when process setup is locked."""
-    from mt5_human.desktop import window_manager as window_manager_module
-
-    fake_user32 = SimpleNamespace(
-        SetProcessDpiAwarenessContext=lambda context: 0,
-        GetThreadDpiAwarenessContext=lambda: object(),
-        GetAwarenessFromDpiAwarenessContext=lambda context: 2,
-    )
-    monkeypatch.setattr(
-        window_manager_module.ctypes,
-        "windll",
-        SimpleNamespace(user32=fake_user32),
-        raising=False,
-    )
-
-    WindowManager._enable_per_monitor_dpi_awareness()
-
-
-@pytest.mark.skipif(sys.platform != "win32", reason="native DPI APIs require Windows")
-def test_dpi_awareness_fails_closed_when_host_context_is_not_per_monitor(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A system-aware or unaware process is rejected rather than using virtualized pixels."""
-    from mt5_human.desktop import window_manager as window_manager_module
-
-    fake_user32 = SimpleNamespace(
-        SetProcessDpiAwarenessContext=lambda context: 0,
-        GetThreadDpiAwarenessContext=lambda: object(),
-        GetAwarenessFromDpiAwarenessContext=lambda context: 1,
-    )
-    monkeypatch.setattr(
-        window_manager_module.ctypes,
-        "windll",
-        SimpleNamespace(user32=fake_user32),
-        raising=False,
-    )
-
-    with pytest.raises(RuntimeError, match="Per-monitor DPI awareness is required"):
-        WindowManager._enable_per_monitor_dpi_awareness()
-
-
-@pytest.mark.skipif(sys.platform != "win32", reason="native DPI APIs require Windows")
 def test_find_mt5_window_uses_native_physical_geometry_and_dpi(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -139,25 +313,34 @@ def test_find_mt5_window_uses_native_physical_geometry_and_dpi(
 
     from mt5_human.desktop import window_manager as window_manager_module
 
-    class FakeUser32:
-        def SetProcessDpiAwarenessContext(self, context: object) -> int:
-            return 1
 
-        def GetWindowRect(self, handle: object, pointer: object) -> int:
-            rect = ctypes.cast(pointer, ctypes.POINTER(wintypes.RECT)).contents
-            rect.left = 40
-            rect.top = 60
-            rect.right = 1640
-            rect.bottom = 960
-            return 1
+    get_dpi = Mock(return_value=144)
+    fake_user32 = SimpleNamespace(
+                GetDpiForWindow=get_dpi,
+    )
 
-        def GetDpiForWindow(self, handle: object) -> int:
-            return 144
+    def get_frame_bounds(
+        handle: object,
+        attribute: int,
+        pointer: object,
+        size: int,
+    ) -> int:
+        rect = ctypes.cast(pointer, ctypes.POINTER(wintypes.RECT)).contents
+        rect.left = 0
+        rect.top = 0
+        rect.right = 1366
+        rect.bottom = 720
+        return 0
 
+
+    dwm_get_attribute = Mock(side_effect=get_frame_bounds)
     monkeypatch.setattr(
         window_manager_module.ctypes,
         "windll",
-        SimpleNamespace(user32=FakeUser32()),
+        SimpleNamespace(
+            user32=fake_user32,
+            dwmapi=SimpleNamespace(DwmGetWindowAttribute=dwm_get_attribute),
+        ),
         raising=False,
     )
     window = SimpleNamespace(title="MetaTrader 5", _hWnd=321)
@@ -167,7 +350,7 @@ def test_find_mt5_window_uses_native_physical_geometry_and_dpi(
         "_process_executable_path",
         staticmethod(
             lambda process_id: Path(
-                r"C:\\Program Files\\MetaTrader 5\\terminal64.exe"
+                r"C:\Program Files\MetaTrader 5\terminal64.exe"
             )
         ),
     )
@@ -181,14 +364,18 @@ def test_find_mt5_window_uses_native_physical_geometry_and_dpi(
 
     assert result == WindowInfo(
         "MetaTrader 5",
-        40,
-        60,
-        1600,
-        900,
+        0,
+        0,
+        1366,
+        720,
         dpi_scale=1.5,
         window_handle=321,
         process_id=456,
     )
+    assert get_dpi.argtypes == [wintypes.HWND]
+    assert get_dpi.restype is wintypes.UINT
+    assert get_dpi.call_count == 1
+    assert get_dpi.call_args.args[0].value == 321
 
 
 
@@ -258,7 +445,7 @@ def test_process_executable_path_reads_and_closes_process_handle(
         buffer: Any,
         buffer_size: object,
     ) -> int:
-        buffer.value = r"C:\\Program Files\\MetaTrader 5\\terminal64.exe"
+        buffer.value = r"C:\Program Files\MetaTrader 5\terminal64.exe"
         return 1
 
     kernel32 = SimpleNamespace(
@@ -276,7 +463,7 @@ def test_process_executable_path_reads_and_closes_process_handle(
 
     result = WindowManager._process_executable_path(456)
 
-    assert result == Path(r"C:\\Program Files\\MetaTrader 5\\terminal64.exe")
+    assert result == Path(r"C:\Program Files\MetaTrader 5\terminal64.exe")
     assert calls == ["closed:987"]
 
 
@@ -342,6 +529,27 @@ def test_native_process_identity_is_rejected_off_windows(
         WindowManager._window_process_id(321)
     with pytest.raises(RuntimeError, match="only on Windows"):
         WindowManager._process_executable_path(456)
+
+
+def test_windows_executable_path_normalizes_repeated_backslashes() -> None:
+    assert WindowManager._normalize_executable_path(
+        r"C:\\Program Files\\MetaTrader 5\\terminal64.exe"
+    ) == r"c:\program files\metatrader 5\terminal64.exe"
+
+
+def test_windows_executable_path_normalizes_slashes_and_dot_segments() -> None:
+    assert WindowManager._normalize_executable_path(
+        "C:/Program Files/MetaTrader 5/bin/../terminal64.exe"
+    ) == r"c:\program files\metatrader 5\terminal64.exe"
+
+
+def test_windows_executable_path_comparison_is_case_insensitive() -> None:
+    assert WindowManager._normalize_executable_path(
+        r"C:\PROGRAM FILES\METATRADER 5\TERMINAL64.EXE"
+    ) == WindowManager._normalize_executable_path(
+        r"c:\Program Files\MetaTrader 5\terminal64.exe"
+    )
+
 
 def test_find_mt5_window_ignores_title_match_from_different_executable(
     monkeypatch: pytest.MonkeyPatch,
@@ -505,6 +713,103 @@ def test_screen_capture_saves_png_for_exact_window_region(
     assert capture.desktop_state.window_info == window
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="live MT5 desktop validation requires Windows")
+@pytest.mark.skipif(
+    os.environ.get("MT5_HUMAN_LIVE_DESKTOP") != "1",
+    reason="set MT5_HUMAN_LIVE_DESKTOP=1 for explicit read-only live desktop validation",
+)
+def test_live_mt5_dwm_and_mss_coordinate_alignment(tmp_path: Path) -> None:
+    """Capture the real MT5 window and report native display geometry without UI actions."""
+    import mss
+    from PIL import Image
+
+    window = WindowManager().find_mt5_window()
+    assert window is not None, "Configured MT5 window was not found"
+    assert window.window_handle is not None
+    assert window.process_id is not None
+    assert window.width > 0 and window.height > 0
+
+    capture = ScreenCapture(tmp_path / "live-mt5")
+    image_path = capture.capture_window(window)
+    assert image_path is not None, "MSS capture failed for the verified MT5 rectangle"
+    assert capture.desktop_state is not None
+    assert capture.desktop_state.contains_window(window)
+
+    with Image.open(image_path) as screenshot:
+        assert screenshot.size == (window.width, window.height)
+
+    with mss.mss() as desktop:
+        monitor_layout = [dict(monitor) for monitor in desktop.monitors]
+
+    print(
+        "LIVE_MT5_COORDINATE_EVIDENCE",
+        {
+            "windows_platform": platform.platform(),
+            "windows_version": str(sys.getwindowsversion()),
+            "window_handle": window.window_handle,
+            "process_id": window.process_id,
+            "dwm_physical_bounds": {
+                "left": window.left,
+                "top": window.top,
+                "width": window.width,
+                "height": window.height,
+            },
+            "window_dpi_scale": window.dpi_scale,
+            "mss_monitors": monitor_layout,
+            "captured_png_size": (window.width, window.height),
+            "screenshot_path": str(image_path),
+        },
+    )
+
+
+def test_screen_capture_handles_negative_virtual_origin_and_cross_monitor_window(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """A window spanning monitors is captured in the virtual desktop coordinate space."""
+    regions: list[dict[str, int]] = []
+    screenshot = SimpleNamespace(rgb=b"cross-monitor-pixels", size=(1800, 900))
+
+    class FakeCapture:
+        monitors: ClassVar[list[dict[str, int]]] = [
+            {"left": -1280, "top": -200, "width": 3200, "height": 1280}
+        ]
+
+        def __enter__(self) -> Self:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def grab(self, region: dict[str, int]) -> SimpleNamespace:
+            regions.append(region)
+            return screenshot
+
+    def fake_to_png(rgb: bytes, size: tuple[int, int], output: str) -> None:
+        assert rgb == b"cross-monitor-pixels"
+        assert size == (1800, 900)
+        Path(output).write_bytes(b"cross-monitor-png")
+
+    monkeypatch.setattr("mt5_human.desktop.screen_capture.mss.mss", FakeCapture)
+    monkeypatch.setattr("mt5_human.desktop.screen_capture.tools.to_png", fake_to_png)
+
+    window = WindowInfo("MetaTrader 5", -100, 100, 1800, 900, dpi_scale=1.5)
+    capture = ScreenCapture(tmp_path / "screenshots")
+    result = capture.capture_window(window)
+
+    assert result is not None
+    assert result.read_bytes() == b"cross-monitor-png"
+    assert regions == [{"left": -100, "top": 100, "width": 1800, "height": 900}]
+    assert capture.desktop_state is not None
+    assert (
+        capture.desktop_state.screen_left,
+        capture.desktop_state.screen_top,
+        capture.desktop_state.screen_width,
+        capture.desktop_state.screen_height,
+    ) == (-1280, -200, 3200, 1280)
+    assert capture.desktop_state.dpi_scale == 1.5
+
+
 def test_screen_capture_rejects_window_outside_virtual_desktop(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -654,6 +959,28 @@ def test_desktop_state_checks_virtual_desktop_bounds() -> None:
     outside = WindowInfo("MetaTrader 5", 100, 100, 800, 600)
     assert state.contains_window(inside)
     assert not state.contains_window(outside)
+
+
+@pytest.mark.parametrize(
+    "window",
+    [
+        WindowInfo("MT5", -1281, -200, 800, 600),
+        WindowInfo("MT5", -1280, -201, 800, 600),
+        WindowInfo("MT5", 1920, 100, 1, 600),
+        WindowInfo("MT5", 100, 1080, 800, 1),
+    ],
+)
+def test_desktop_state_rejects_each_edge_outside_negative_origin_virtual_desktop(
+    window: WindowInfo,
+) -> None:
+    state = DesktopState(
+        screen_width=3200,
+        screen_height=1280,
+        screen_left=-1280,
+        screen_top=-200,
+    )
+
+    assert not state.contains_window(window)
 
 
 def test_desktop_state_is_frozen() -> None:
@@ -897,17 +1224,15 @@ def test_is_active_returns_false_when_inactive(
     )
 
 
-def test_activate_calls_window_activate(monkeypatch: pytest.MonkeyPatch) -> None:
-    """activate calls only the matching pygetwindow window's activate method."""
+def test_activate_restores_and_maximizes_verified_window(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Activation verifies native state transitions before foreground activation."""
     calls: list[str] = []
+    states = iter([(False, False), (False, True), (False, True)])
     target = SimpleNamespace(
         title="MetaTrader 5",
         _hWnd=321,
-        left=10,
-        top=20,
-        width=1280,
-        height=720,
-        maximize=lambda: calls.append("maximize"),
         activate=lambda: calls.append("activate"),
     )
     monkeypatch.setattr(
@@ -915,10 +1240,23 @@ def test_activate_calls_window_activate(monkeypatch: pytest.MonkeyPatch) -> None
         "_window_process_id",
         staticmethod(lambda handle: 456),
     )
+    monkeypatch.setattr(
+        WindowFocus,
+        "_window_state",
+        staticmethod(lambda handle: next(states)),
+    )
+    monkeypatch.setattr(
+        WindowFocus,
+        "_show_window",
+        staticmethod(lambda handle, command: calls.append(f"show:{command}")),
+    )
     monkeypatch.setitem(
         sys.modules,
         "pygetwindow",
-        SimpleNamespace(getWindowsWithTitle=lambda title: [target]),
+        SimpleNamespace(
+            getWindowsWithTitle=lambda title: [target],
+            getActiveWindow=lambda: target,
+        ),
     )
 
     result = WindowFocus().activate(
@@ -934,7 +1272,285 @@ def test_activate_calls_window_activate(monkeypatch: pytest.MonkeyPatch) -> None
     )
 
     assert result is True
-    assert calls == ["maximize", "activate"]
+    assert calls == ["show:3", "activate"]
+
+
+def test_activate_restores_minimized_window_before_maximizing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A minimized MT5 window is restored and verified before maximizing."""
+    calls: list[str] = []
+    states = iter(
+        [
+            (True, False),
+            (False, False),
+            (False, False),
+            (False, True),
+            (False, True),
+        ]
+    )
+    target = SimpleNamespace(
+        title="MetaTrader 5",
+        _hWnd=321,
+        activate=lambda: calls.append("activate"),
+    )
+    monkeypatch.setattr(
+        WindowManager,
+        "_window_process_id",
+        staticmethod(lambda handle: 456),
+    )
+    monkeypatch.setattr(
+        WindowFocus,
+        "_window_state",
+        staticmethod(lambda handle: next(states)),
+    )
+    monkeypatch.setattr(
+        WindowFocus,
+        "_show_window",
+        staticmethod(lambda handle, command: calls.append(f"show:{command}")),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "pygetwindow",
+        SimpleNamespace(
+            getWindowsWithTitle=lambda title: [target],
+            getActiveWindow=lambda: target,
+        ),
+    )
+
+    result = WindowFocus().activate(
+        WindowInfo(
+            "MetaTrader 5",
+            10,
+            20,
+            1280,
+            720,
+            window_handle=321,
+            process_id=456,
+        )
+    )
+
+    assert result is True
+    assert calls == ["show:9", "show:3", "activate"]
+
+
+def test_activate_fails_closed_when_restore_does_not_complete(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A still-minimized window is never foreground-activated."""
+    calls: list[str] = []
+    target = SimpleNamespace(
+        title="MetaTrader 5",
+        _hWnd=321,
+        activate=lambda: calls.append("activate"),
+    )
+    monkeypatch.setattr(
+        WindowManager,
+        "_window_process_id",
+        staticmethod(lambda handle: 456),
+    )
+    monkeypatch.setattr(
+        WindowFocus,
+        "_window_state",
+        staticmethod(lambda handle: (True, False)),
+    )
+    monkeypatch.setattr(
+        WindowFocus,
+        "_show_window",
+        staticmethod(lambda handle, command: calls.append(f"show:{command}")),
+    )
+    monkeypatch.setattr(
+        WindowFocus,
+        "_wait_for_state",
+        staticmethod(lambda handle, **expected: False),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "pygetwindow",
+        SimpleNamespace(getWindowsWithTitle=lambda title: [target]),
+    )
+
+    assert not WindowFocus().activate(
+        WindowInfo(
+            "MetaTrader 5",
+            10,
+            20,
+            1280,
+            720,
+            window_handle=321,
+            process_id=456,
+        )
+    )
+    assert calls == ["show:9"]
+
+
+def test_activate_fails_closed_when_maximize_does_not_complete(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A window that refuses to maximize is never reported as activated."""
+    calls: list[str] = []
+    target = SimpleNamespace(
+        title="MetaTrader 5",
+        _hWnd=321,
+        activate=lambda: calls.append("activate"),
+    )
+    monkeypatch.setattr(
+        WindowManager,
+        "_window_process_id",
+        staticmethod(lambda handle: 456),
+    )
+    monkeypatch.setattr(
+        WindowFocus,
+        "_window_state",
+        staticmethod(lambda handle: (False, False)),
+    )
+    monkeypatch.setattr(
+        WindowFocus,
+        "_show_window",
+        staticmethod(lambda handle, command: calls.append(f"show:{command}")),
+    )
+    monkeypatch.setattr(
+        WindowFocus,
+        "_wait_for_state",
+        staticmethod(lambda handle, **expected: False),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "pygetwindow",
+        SimpleNamespace(getWindowsWithTitle=lambda title: [target]),
+    )
+
+    assert not WindowFocus().activate(
+        WindowInfo(
+            "MetaTrader 5",
+            10,
+            20,
+            1280,
+            720,
+            window_handle=321,
+            process_id=456,
+        )
+    )
+    assert calls == ["show:3"]
+
+
+
+@pytest.mark.parametrize(
+    ("initial_state", "expected_stage"),
+    [
+        ((True, False), "before restore"),
+        ((False, False), "before maximize"),
+        ((False, True), "before foreground activation"),
+    ],
+)
+def test_activate_rejects_window_identity_change_before_native_action(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    initial_state: tuple[bool, bool],
+    expected_stage: str,
+) -> None:
+    """A reused HWND is never acted on after its owning PID changes."""
+    calls: list[str] = []
+    process_lookups = 0
+
+    def current_process_id(handle: int) -> int:
+        nonlocal process_lookups
+        process_lookups += 1
+        return 456 if process_lookups == 1 else 999
+
+    target = SimpleNamespace(
+        title="MetaTrader 5",
+        _hWnd=321,
+        activate=lambda: calls.append("activate"),
+    )
+    monkeypatch.setattr(
+        WindowManager,
+        "_window_process_id",
+        staticmethod(current_process_id),
+    )
+    monkeypatch.setattr(
+        WindowFocus,
+        "_window_state",
+        staticmethod(lambda handle: initial_state),
+    )
+    monkeypatch.setattr(
+        WindowFocus,
+        "_show_window",
+        staticmethod(lambda handle, command: calls.append(f"show:{command}")),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "pygetwindow",
+        SimpleNamespace(
+            getWindowsWithTitle=lambda title: [target],
+            getActiveWindow=lambda: target,
+        ),
+    )
+
+    with caplog.at_level(logging.ERROR):
+        result = WindowFocus().activate(
+            WindowInfo(
+                "MetaTrader 5",
+                10,
+                20,
+                1280,
+                720,
+                window_handle=321,
+                process_id=456,
+            )
+        )
+
+    assert result is False
+    assert calls == []
+    assert expected_stage in caplog.text
+    assert process_lookups == 2
+
+
+def test_activate_returns_false_when_foreground_activation_is_denied(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A maximized window is not reported active when Windows keeps another foreground HWND."""
+    target = SimpleNamespace(
+        title="MetaTrader 5",
+        _hWnd=321,
+        activate=lambda: None,
+    )
+    other = SimpleNamespace(title="Other application", _hWnd=654)
+    monkeypatch.setattr(
+        WindowManager,
+        "_window_process_id",
+        staticmethod(lambda handle: 456 if handle == 321 else 789),
+    )
+    monkeypatch.setattr(
+        WindowFocus,
+        "_window_state",
+        staticmethod(lambda handle: (False, True)),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "pygetwindow",
+        SimpleNamespace(
+            getWindowsWithTitle=lambda title: [target],
+            getActiveWindow=lambda: other,
+        ),
+    )
+
+    with caplog.at_level(logging.ERROR):
+        result = WindowFocus().activate(
+            WindowInfo(
+                "MetaTrader 5",
+                10,
+                20,
+                1280,
+                720,
+                window_handle=321,
+                process_id=456,
+            )
+        )
+
+    assert result is False
+    assert "did not become the foreground window" in caplog.text
 
 
 def test_activate_returns_false_on_error(
@@ -949,12 +1565,12 @@ def test_activate_returns_false_on_error(
     target = SimpleNamespace(
         title="MetaTrader 5",
         _hWnd=321,
-        left=10,
-        top=20,
-        width=1280,
-        height=720,
-        maximize=lambda: None,
         activate=fail_activation,
+    )
+    monkeypatch.setattr(
+        WindowFocus,
+        "_window_state",
+        staticmethod(lambda handle: (False, True)),
     )
     monkeypatch.setattr(
         WindowManager,
@@ -1125,64 +1741,60 @@ def test_non_windows_dpi_awareness_is_a_noop(monkeypatch: pytest.MonkeyPatch) ->
         SimpleNamespace(platform="linux"),
     )
 
-    WindowManager._enable_per_monitor_dpi_awareness()
+    with _NATIVE_THREAD_DPI_CONTEXT():
+        pass
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="native DPI APIs require Windows")
-def test_dpi_awareness_rejects_when_host_query_apis_are_unavailable(
+def test_find_mt5_window_fails_closed_before_enumeration_when_dpi_setup_fails(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from mt5_human.desktop import window_manager as window_manager_module
+    """Window discovery must not run when exact PMv2 awareness is unavailable."""
+    calls: list[str] = []
 
-    fake_user32 = SimpleNamespace(SetProcessDpiAwarenessContext=lambda context: 0)
+    def fail_dpi_setup() -> None:
+        calls.append("dpi")
+        raise RuntimeError("Per-monitor-v2 DPI context is required")
+
+    def enumerate_windows(title: str) -> list[object]:
+        calls.append("enumerate")
+        return []
+
     monkeypatch.setattr(
-        window_manager_module.ctypes,
-        "windll",
-        SimpleNamespace(user32=fake_user32),
-        raising=False,
+        WindowManager,
+        "_enable_per_monitor_dpi_awareness",
+        staticmethod(fail_dpi_setup),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "pygetwindow",
+        SimpleNamespace(getWindowsWithTitle=enumerate_windows),
     )
 
-    with pytest.raises(RuntimeError, match="Per-monitor DPI awareness is required"):
-        WindowManager._enable_per_monitor_dpi_awareness()
+    with pytest.raises(
+        RuntimeError,
+        match="Per-monitor-v2 DPI context is required",
+    ):
+        WindowManager().find_mt5_window()
+
+    assert calls == ["dpi"]
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="native DPI APIs require Windows")
-def test_dpi_awareness_wraps_native_os_errors(
+def test_native_window_geometry_fails_when_dwm_query_fails(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from mt5_human.desktop import window_manager as window_manager_module
 
-    def fail_to_set_awareness(context: object) -> int:
-        raise OSError("native DPI API unavailable")
-
-    fake_user32 = SimpleNamespace(
-        SetProcessDpiAwarenessContext=fail_to_set_awareness,
-    )
-    monkeypatch.setattr(
-        window_manager_module.ctypes,
-        "windll",
-        SimpleNamespace(user32=fake_user32),
-        raising=False,
-    )
-
-    with pytest.raises(RuntimeError, match="Unable to establish per-monitor DPI awareness"):
-        WindowManager._enable_per_monitor_dpi_awareness()
-
-
-@pytest.mark.skipif(sys.platform != "win32", reason="native DPI APIs require Windows")
-def test_native_window_geometry_fails_when_get_window_rect_fails(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
     from mt5_human.desktop import window_manager as window_manager_module
 
     fake_user32 = SimpleNamespace(
-        SetProcessDpiAwarenessContext=lambda context: 1,
-        GetWindowRect=lambda handle, pointer: 0,
+            )
+    fake_dwm = SimpleNamespace(
+        DwmGetWindowAttribute=Mock(return_value=0x80004005),
     )
     monkeypatch.setattr(
         window_manager_module.ctypes,
         "windll",
-        SimpleNamespace(user32=fake_user32),
+        SimpleNamespace(user32=fake_user32, dwmapi=fake_dwm),
         raising=False,
     )
     window = SimpleNamespace(title="MetaTrader 5", _hWnd=321)
@@ -1192,7 +1804,7 @@ def test_native_window_geometry_fails_when_get_window_rect_fails(
         "_process_executable_path",
         staticmethod(
             lambda process_id: Path(
-                r"C:\\Program Files\\MetaTrader 5\\terminal64.exe"
+                r"C:\Program Files\MetaTrader 5\terminal64.exe"
             )
         ),
     )
@@ -1202,57 +1814,88 @@ def test_native_window_geometry_fails_when_get_window_rect_fails(
         SimpleNamespace(getWindowsWithTitle=lambda title: [window]),
     )
 
-    with pytest.raises(OSError, match="GetWindowRect failed"):
+    with pytest.raises(OSError, match="DwmGetWindowAttribute failed"):
         WindowManager().find_mt5_window()
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="native DPI APIs require Windows")
-def test_native_window_geometry_defaults_to_96_dpi_when_api_is_unavailable(
+def test_native_window_geometry_fails_when_get_dpi_for_window_is_unavailable(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Unknown DPI metadata is rejected rather than silently defaulted to 96 DPI."""
     from ctypes import wintypes
 
     from mt5_human.desktop import window_manager as window_manager_module
 
-    class FakeUser32:
-        def SetProcessDpiAwarenessContext(self, context: object) -> int:
-            return 1
-
-        def GetWindowRect(self, handle: object, pointer: object) -> int:
-            rect = ctypes.cast(pointer, ctypes.POINTER(wintypes.RECT)).contents
-            rect.left = 10
-            rect.top = 20
-            rect.right = 810
-            rect.bottom = 620
-            return 1
+    def get_frame_bounds(
+        handle: object,
+        attribute: int,
+        pointer: object,
+        size: int,
+    ) -> int:
+        rect = ctypes.cast(pointer, ctypes.POINTER(wintypes.RECT)).contents
+        rect.left = 10
+        rect.top = 20
+        rect.right = 810
+        rect.bottom = 620
+        return 0
 
     monkeypatch.setattr(
         window_manager_module.ctypes,
         "windll",
-        SimpleNamespace(user32=FakeUser32()),
+        SimpleNamespace(
+            user32=SimpleNamespace(),
+            dwmapi=SimpleNamespace(
+                DwmGetWindowAttribute=Mock(side_effect=get_frame_bounds)
+            ),
+        ),
         raising=False,
     )
-    window = SimpleNamespace(title="MetaTrader 5", _hWnd=321)
-    monkeypatch.setattr(WindowManager, "_window_process_id", staticmethod(lambda hwnd: 456))
+
+    with pytest.raises(OSError, match="GetDpiForWindow is unavailable"):
+        WindowManager._physical_geometry(SimpleNamespace(_hWnd=321))
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="native DPI APIs require Windows")
+@pytest.mark.parametrize("dpi", [0])
+def test_native_window_geometry_rejects_zero_dpi(
+    monkeypatch: pytest.MonkeyPatch,
+    dpi: int,
+) -> None:
+    """A zero DPI return is invalid and must not be converted to a default scale."""
+    from ctypes import wintypes
+
+    from mt5_human.desktop import window_manager as window_manager_module
+
+    def get_frame_bounds(
+        handle: object,
+        attribute: int,
+        pointer: object,
+        size: int,
+    ) -> int:
+        rect = ctypes.cast(pointer, ctypes.POINTER(wintypes.RECT)).contents
+        rect.left = 10
+        rect.top = 20
+        rect.right = 810
+        rect.bottom = 620
+        return 0
+
     monkeypatch.setattr(
-        WindowManager,
-        "_process_executable_path",
-        staticmethod(
-            lambda process_id: Path(
-                r"C:\\Program Files\\MetaTrader 5\\terminal64.exe"
-            )
+        window_manager_module.ctypes,
+        "windll",
+        SimpleNamespace(
+            user32=SimpleNamespace(
+                GetDpiForWindow=lambda handle: dpi,
+            ),
+            dwmapi=SimpleNamespace(
+                DwmGetWindowAttribute=Mock(side_effect=get_frame_bounds)
+            ),
         ),
-    )
-    monkeypatch.setitem(
-        sys.modules,
-        "pygetwindow",
-        SimpleNamespace(getWindowsWithTitle=lambda title: [window]),
+        raising=False,
     )
 
-    result = WindowManager().find_mt5_window()
-
-    assert result is not None
-    assert result.dpi_scale == 1.0
+    with pytest.raises(OSError, match="invalid DPI value"):
+        WindowManager._physical_geometry(SimpleNamespace(_hWnd=321))
 
 
 def test_activate_rejects_ambiguous_verified_windows(
@@ -1300,6 +1943,86 @@ def test_activate_rejects_ambiguous_verified_windows(
     assert result is False
     assert calls == []
     assert "Expected one verified MT5 window for activation; found 2" in caplog.text
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="native DWM APIs require Windows")
+def test_native_window_geometry_rejects_invalid_dwm_bounds(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from ctypes import wintypes
+
+    from mt5_human.desktop import window_manager as module
+
+    def get_invalid_bounds(
+        handle: object,
+        attribute: int,
+        pointer: object,
+        size: int,
+    ) -> int:
+        rect = ctypes.cast(pointer, ctypes.POINTER(wintypes.RECT)).contents
+        rect.left = 100
+        rect.top = 100
+        rect.right = 100
+        rect.bottom = 500
+        return 0
+
+    monkeypatch.setattr(
+        module.ctypes,
+        "windll",
+        SimpleNamespace(
+            user32=SimpleNamespace(GetDpiForWindow=lambda handle: 96),
+            dwmapi=SimpleNamespace(
+                DwmGetWindowAttribute=Mock(side_effect=get_invalid_bounds)
+            ),
+        ),
+        raising=False,
+    )
+
+    with pytest.raises(OSError, match="invalid visible frame bounds"):
+        WindowManager._physical_geometry(SimpleNamespace(_hWnd=321))
+
+
+def test_dwm_physical_geometry_preserves_negative_virtual_screen_coordinates(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from ctypes import wintypes
+
+    from mt5_human.desktop import window_manager as module
+
+    monkeypatch.setattr(module.sys, "platform", "win32")
+
+    def get_frame_bounds(
+        handle: object,
+        attribute: int,
+        pointer: object,
+        size: int,
+    ) -> int:
+        rect = ctypes.cast(pointer, ctypes.POINTER(wintypes.RECT)).contents
+        rect.left = -1280
+        rect.top = -200
+        rect.right = 520
+        rect.bottom = 700
+        return 0
+
+    monkeypatch.setattr(
+        module.ctypes,
+        "windll",
+        SimpleNamespace(
+            user32=SimpleNamespace(GetDpiForWindow=lambda handle: 144),
+            dwmapi=SimpleNamespace(
+                DwmGetWindowAttribute=Mock(side_effect=get_frame_bounds)
+            ),
+        ),
+        raising=False,
+    )
+
+    assert WindowManager._physical_geometry(SimpleNamespace(_hWnd=321)) == (
+        -1280,
+        -200,
+        1800,
+        900,
+        1.5,
+    )
 
 
 def test_physical_geometry_uses_window_coordinates_outside_windows(

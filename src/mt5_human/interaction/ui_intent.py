@@ -230,6 +230,58 @@ class CancellationToken:
 
 
 @dataclass(frozen=True)
+class CompletionEvidenceReference:
+    """Immutable metadata reference associated with a completed intent.
+
+    This value does not read a screenshot, calculate its digest, or independently
+    verify the target process. Those checks belong to a future evidence verifier.
+    """
+
+    target: WindowTarget
+    expected_chart: ChartState
+    observed_chart: ChartState
+    screenshot_reference: str
+    screenshot_sha256: str
+    captured_at: datetime
+
+    def __post_init__(self) -> None:
+        """Validate evidence metadata without claiming to verify external bytes."""
+        if not isinstance(self.target, WindowTarget):
+            raise TypeError("target must be a WindowTarget")
+        if not isinstance(self.expected_chart, ChartState):
+            raise TypeError("expected_chart must be a ChartState")
+        if not isinstance(self.observed_chart, ChartState):
+            raise TypeError("observed_chart must be a ChartState")
+        if self.observed_chart != self.expected_chart:
+            raise ValueError("observed_chart must match expected_chart")
+        if (
+            not isinstance(self.screenshot_reference, str)
+            or not self.screenshot_reference.strip()
+        ):
+            raise ValueError("screenshot_reference must be a non-empty string")
+        if self.screenshot_reference != self.screenshot_reference.strip():
+            raise ValueError(
+                "screenshot_reference must not contain surrounding whitespace"
+            )
+        if (
+            not isinstance(self.screenshot_sha256, str)
+            or len(self.screenshot_sha256) != 64
+            or any(
+                character not in "0123456789abcdefABCDEF"
+                for character in self.screenshot_sha256
+            )
+        ):
+            raise ValueError(
+                "screenshot_sha256 must be a 64-character hexadecimal digest"
+            )
+        if not isinstance(self.captured_at, datetime):
+            raise TypeError("captured_at must be a datetime")
+        if self.captured_at.tzinfo is None or self.captured_at.utcoffset() is None:
+            raise ValueError("captured_at must be timezone-aware")
+        object.__setattr__(self, "captured_at", normalize_utc(self.captured_at))
+
+
+@dataclass(frozen=True)
 class IntentAuditEvent:
     """Immutable audit record; authorization is explicitly distinct from execution."""
 
@@ -240,6 +292,7 @@ class IntentAuditEvent:
     reason: str
     execution_performed: bool = False
     occurred_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    completion_evidence: CompletionEvidenceReference | None = None
 
     def __post_init__(self) -> None:
         """Reject inconsistent or incomplete audit records."""
@@ -259,13 +312,33 @@ class IntentAuditEvent:
             raise ValueError("reason must not contain surrounding whitespace")
         if not isinstance(self.execution_performed, bool):
             raise TypeError("execution_performed must be a boolean")
+        if self.completion_evidence is not None and not isinstance(
+            self.completion_evidence, CompletionEvidenceReference
+        ):
+            raise TypeError(
+                "completion_evidence must be a CompletionEvidenceReference"
+            )
+        if self.completion_evidence is not None:
+            if self.decision is not AuditDecision.COMPLETED:
+                raise ValueError(
+                    "completion evidence is only valid for completed events"
+                )
+            if self.completion_evidence.target != self.target:
+                raise ValueError(
+                    "completion evidence target must match audit target"
+                )
         if not isinstance(self.occurred_at, datetime):
             raise TypeError("occurred_at must be a datetime")
         if self.occurred_at.tzinfo is None or self.occurred_at.utcoffset() is None:
             raise ValueError("occurred_at must be timezone-aware")
         object.__setattr__(self, "occurred_at", normalize_utc(self.occurred_at))
-        if self.decision is AuditDecision.COMPLETED and not self.execution_performed:
-            raise ValueError("completed audit events require execution_performed=True")
+        if self.decision is AuditDecision.COMPLETED:
+            if not self.execution_performed:
+                raise ValueError(
+                    "completed audit events require execution_performed=True"
+                )
+            if self.completion_evidence is None:
+                raise ValueError("completed audit events require completion_evidence")
         if self.decision in {
             AuditDecision.AUTHORIZED,
             AuditDecision.DENIED,

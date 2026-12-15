@@ -9,6 +9,7 @@ from mt5_human.interaction.ui_intent import (
     AuditDecision,
     CancellationToken,
     ChartState,
+    CompletionEvidenceReference,
     IntentAuditEvent,
     IntentCancelledError,
     IntentPostcondition,
@@ -62,6 +63,28 @@ def make_audit_event(
         target=make_target(),
         reason="Review the higher timeframe context",
         execution_performed=execution_performed,
+    )
+
+
+
+
+def make_completion_evidence(
+    *,
+    target: WindowTarget | None = None,
+    expected_chart: ChartState | None = None,
+    observed_chart: ChartState | None = None,
+    screenshot_reference: str = "evidence/intent-001.png",
+    screenshot_sha256: str = "a" * 64,
+    captured_at: datetime | None = None,
+) -> CompletionEvidenceReference:
+    expected = expected_chart or ChartState("XAUUSD", "H4")
+    return CompletionEvidenceReference(
+        target=target or make_target(),
+        expected_chart=expected,
+        observed_chart=observed_chart or expected,
+        screenshot_reference=screenshot_reference,
+        screenshot_sha256=screenshot_sha256,
+        captured_at=captured_at or datetime(2026, 12, 15, 12, 1, tzinfo=UTC),
     )
 
 
@@ -260,3 +283,68 @@ def test_failed_audit_can_record_uncertain_execution_state() -> None:
     )
     assert event.decision is AuditDecision.FAILED
     assert event.execution_performed is True
+
+
+def test_completed_audit_requires_completion_evidence() -> None:
+    with pytest.raises(ValueError, match="completion_evidence"):
+        make_audit_event(AuditDecision.COMPLETED, execution_performed=True)
+
+
+def test_completed_audit_accepts_matching_evidence_reference() -> None:
+    evidence = make_completion_evidence()
+    event = IntentAuditEvent(
+        intent_id="intent-001",
+        action=UIAction.SWITCH_TIMEFRAME,
+        decision=AuditDecision.COMPLETED,
+        target=make_target(),
+        reason="Review the higher timeframe context",
+        execution_performed=True,
+        completion_evidence=evidence,
+    )
+    assert event.completion_evidence == evidence
+
+
+def test_completion_evidence_rejects_mismatched_observed_chart() -> None:
+    with pytest.raises(ValueError, match="observed_chart"):
+        make_completion_evidence(
+            expected_chart=ChartState("XAUUSD", "H4"),
+            observed_chart=ChartState("XAUUSD", "M5"),
+        )
+
+
+@pytest.mark.parametrize("digest", ["", "g" * 64, "a" * 63, "a" * 65])
+def test_completion_evidence_rejects_invalid_sha256_format(digest: str) -> None:
+    with pytest.raises(ValueError, match="64-character hexadecimal"):
+        make_completion_evidence(screenshot_sha256=digest)
+
+
+def test_completion_evidence_requires_aware_capture_timestamp() -> None:
+    with pytest.raises(ValueError, match="timezone-aware"):
+        make_completion_evidence(captured_at=datetime(2026, 12, 15, 12, 1))
+
+
+def test_completion_evidence_is_bound_to_audit_target() -> None:
+    other_target = make_target(window_handle=9999)
+    evidence = make_completion_evidence(target=other_target)
+    with pytest.raises(ValueError, match="target must match"):
+        IntentAuditEvent(
+            intent_id="intent-001",
+            action=UIAction.SWITCH_TIMEFRAME,
+            decision=AuditDecision.COMPLETED,
+            target=make_target(),
+            reason="Review the higher timeframe context",
+            execution_performed=True,
+            completion_evidence=evidence,
+        )
+
+
+def test_non_completed_audit_rejects_completion_evidence() -> None:
+    with pytest.raises(ValueError, match="only valid for completed"):
+        IntentAuditEvent(
+            intent_id="intent-001",
+            action=UIAction.SWITCH_TIMEFRAME,
+            decision=AuditDecision.AUTHORIZED,
+            target=make_target(),
+            reason="Review the higher timeframe context",
+            completion_evidence=make_completion_evidence(),
+        )

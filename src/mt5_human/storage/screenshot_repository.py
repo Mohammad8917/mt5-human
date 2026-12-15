@@ -54,6 +54,22 @@ class ScreenshotRepository:
                 raise RuntimeError(
                     "Unresolved screenshot_evidence_legacy table; refusing migration"
                 )
+
+            # Validate every legacy value before changing the schema. The caller
+            # owns an atomic transaction, so invalid history is preserved intact.
+            legacy_rows = connection.execute(
+                "SELECT id, timestamp, region FROM screenshot_evidence ORDER BY id"
+            ).fetchall()
+            for record_id, timestamp, region_json in legacy_rows:
+                try:
+                    datetime.fromisoformat(timestamp)
+                    self._decode_region_json(region_json)
+                except (TypeError, ValueError) as exc:
+                    raise ValueError(
+                        f"Legacy screenshot evidence {record_id} is incompatible "
+                        "with the current evidence contract"
+                    ) from exc
+
             connection.execute(
                 "ALTER TABLE screenshot_evidence RENAME TO screenshot_evidence_legacy"
             )
@@ -202,11 +218,8 @@ class ScreenshotRepository:
         return [evidence for _, evidence in self.get_all_with_ids()]
 
     @staticmethod
-    def _row_to_evidence(
-        row: tuple[str | None, str, str, str | None],
-    ) -> VisualEvidence:
-        """Convert a SQLite row into the public VisualEvidence contract."""
-        image_path, timestamp, region_json, integrity_hash = row
+    def _decode_region_json(region_json: str) -> tuple[int, int, int, int] | None:
+        """Decode stored region JSON without coercing or changing historical values."""
         if not isinstance(region_json, str):
             raise TypeError("stored region must be a non-null JSON string")
         try:
@@ -214,20 +227,22 @@ class ScreenshotRepository:
         except json.JSONDecodeError as exc:
             raise ValueError("stored region must contain valid JSON") from exc
         if region_data is None:
-            region = None
-        else:
-            if not isinstance(region_data, list):
-                raise ValueError("stored region must be a JSON array or null")
-            if len(region_data) != 4:
-                raise ValueError("stored region must contain exactly four integers")
-            if any(type(value) is not int for value in region_data):
-                raise ValueError("stored region must contain exactly four integers")
-            region = (
-                region_data[0],
-                region_data[1],
-                region_data[2],
-                region_data[3],
-            )
+            return None
+        if not isinstance(region_data, list):
+            raise ValueError("stored region must be a JSON array or null")
+        if len(region_data) != 4:
+            raise ValueError("stored region must contain exactly four integers")
+        if any(type(value) is not int for value in region_data):
+            raise ValueError("stored region must contain exactly four integers")
+        return (region_data[0], region_data[1], region_data[2], region_data[3])
+
+    @staticmethod
+    def _row_to_evidence(
+        row: tuple[str | None, str, str, str | None],
+    ) -> VisualEvidence:
+        """Convert a SQLite row into the public VisualEvidence contract."""
+        image_path, timestamp, region_json, integrity_hash = row
+        region = ScreenshotRepository._decode_region_json(region_json)
         return VisualEvidence(
             image_path=Path(image_path) if image_path is not None else None,
             timestamp=normalize_utc(datetime.fromisoformat(timestamp)),

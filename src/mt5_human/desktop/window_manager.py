@@ -148,16 +148,21 @@ class WindowManager:
             get_context.restype = wintypes.HANDLE
             contexts_equal.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
             contexts_equal.restype = wintypes.BOOL
-
             per_monitor_v2 = wintypes.HANDLE(-4)
             previous_context = set_context(per_monitor_v2)
-            if not previous_context:
-                raise RuntimeError(
-                    "Unable to set the calling thread to per-monitor-v2 DPI awareness"
-                )
+        except (AttributeError, OSError, TypeError, ctypes.ArgumentError) as error:
+            raise RuntimeError(
+                "Unable to access the required per-monitor-v2 thread DPI APIs"
+            ) from error
 
-            def restore_previous_context() -> None:
-                """Restore and verify the exact context displaced by this scope."""
+        if not previous_context:
+            raise RuntimeError(
+                "Unable to set the calling thread to per-monitor-v2 DPI awareness"
+            )
+
+        def restore_previous_context() -> None:
+            """Restore and verify the exact context displaced by this scope."""
+            try:
                 displaced_context = set_context(previous_context)
                 if not displaced_context:
                     raise RuntimeError(
@@ -171,52 +176,47 @@ class WindowManager:
                     raise RuntimeError(
                         "The previous thread DPI context was not restored exactly"
                     )
+            except (OSError, TypeError, ctypes.ArgumentError) as error:
+                raise RuntimeError(
+                    "Unable to restore the previous thread DPI context"
+                ) from error
 
-            try:
-                current_context = get_context()
-                if not current_context or not contexts_equal(
-                    current_context,
-                    per_monitor_v2,
-                ):
-                    raise RuntimeError(
-                        "Per-monitor-v2 DPI awareness is required for reliable MT5 coordinates"
-                    )
-            except BaseException as setup_error:
-                try:
-                    restore_previous_context()
-                except BaseException as restore_error:
-                    raise BaseExceptionGroup(
-                        "DPI setup failed and the previous thread context could not be restored",
-                        [setup_error, restore_error],
-                    ) from None
-                raise
-
-            try:
-                yield
-            except BaseException as operation_error:
-                try:
-                    restore_previous_context()
-                except BaseException as restore_error:
-                    raise BaseExceptionGroup(
-                        "Window discovery failed and thread DPI restoration also failed",
-                        [operation_error, restore_error],
-                    ) from None
-                raise
-            else:
-                restore_previous_context()
-        except BaseException as error:
-            if isinstance(error, (KeyboardInterrupt, SystemExit, GeneratorExit)):
-                raise
-            if isinstance(error, RuntimeError) and (
-                "Per-monitor-v2" in str(error)
-                or "thread DPI context" in str(error)
-                or "DPI setup failed" in str(error)
-                or "Window discovery failed" in str(error)
+        try:
+            current_context = get_context()
+            if not current_context or not contexts_equal(
+                current_context,
+                per_monitor_v2,
             ):
+                raise RuntimeError(
+                    "Per-monitor-v2 DPI awareness is required for reliable MT5 coordinates"
+                )
+        except BaseException as setup_error:
+            try:
+                restore_previous_context()
+            except BaseException as restore_error:
+                raise BaseExceptionGroup(
+                    "DPI setup failed and the previous thread context could not be restored",
+                    [setup_error, restore_error],
+                ) from None
+            if isinstance(setup_error, RuntimeError):
                 raise
             raise RuntimeError(
-                "Unable to establish and safely restore per-monitor-v2 thread DPI awareness"
-            ) from error
+                "Unable to verify per-monitor-v2 thread DPI awareness"
+            ) from setup_error
+
+        try:
+            yield
+        except BaseException as operation_error:
+            try:
+                restore_previous_context()
+            except BaseException as restore_error:
+                raise BaseExceptionGroup(
+                    "Window discovery failed and thread DPI restoration also failed",
+                    [operation_error, restore_error],
+                ) from None
+            raise
+        else:
+            restore_previous_context()
 
     @staticmethod
     def _physical_geometry(window: Any) -> tuple[int, int, int, int, float]:

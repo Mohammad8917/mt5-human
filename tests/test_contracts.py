@@ -202,6 +202,44 @@ def test_dst_boundary_timestamps_normalize_without_losing_instant() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("instant", "expected_display", "expected_fold"),
+    [
+        (
+            datetime(2026, 3, 8, 6, 30, tzinfo=UTC),
+            "2026-03-08T01:30:00-05:00",
+            0,
+        ),
+        (
+            datetime(2026, 3, 8, 7, 30, tzinfo=UTC),
+            "2026-03-08T03:30:00-04:00",
+            0,
+        ),
+        (
+            datetime(2026, 11, 1, 5, 30, tzinfo=UTC),
+            "2026-11-01T01:30:00-04:00",
+            0,
+        ),
+        (
+            datetime(2026, 11, 1, 6, 30, tzinfo=UTC),
+            "2026-11-01T01:30:00-05:00",
+            1,
+        ),
+    ],
+    ids=("spring-before", "spring-after", "autumn-first", "autumn-second"),
+)
+def test_display_timezone_preserves_instants_across_dst_transitions(
+    instant: datetime, expected_display: str, expected_fold: int
+) -> None:
+    eastern = ZoneInfo("America/New_York")
+
+    displayed = to_display_timezone(instant, eastern)
+
+    assert displayed.isoformat() == expected_display
+    assert displayed.fold == expected_fold
+    assert displayed.astimezone(UTC) == instant
+
+
 def test_visual_evidence_default_timestamp_is_utc_aware(tmp_path: Path) -> None:
     evidence = VisualEvidence(image_path=tmp_path / "capture.png")
     assert evidence.timestamp.tzinfo is UTC

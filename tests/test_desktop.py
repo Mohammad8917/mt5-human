@@ -22,6 +22,31 @@ from mt5_human.desktop.window_focus import WindowFocus
 from mt5_human.desktop.window_manager import WindowInfo, WindowManager
 
 
+@pytest.mark.parametrize(
+    ("path", "expected"),
+    [
+        (
+            r"C:\\Program Files\\MetaTrader 5\\terminal64.exe",
+            r"c:\program files\metatrader 5\terminal64.exe",
+        ),
+        (
+            "C:/Program Files/MetaTrader 5/./terminal64.exe",
+            r"c:\program files\metatrader 5\terminal64.exe",
+        ),
+        (
+            r"c:\PROGRAM FILES\METATRADER 5\terminal64.exe",
+            r"c:\program files\metatrader 5\terminal64.exe",
+        ),
+    ],
+)
+def test_normalize_executable_path_uses_windows_semantics_on_every_host(
+    path: str,
+    expected: str,
+) -> None:
+    """Windows executable identity is normalized independently of the CI host OS."""
+    assert WindowManager._normalize_executable_path(path) == expected
+
+
 def test_window_info_retains_window_geometry() -> None:
     """WindowInfo stores the supplied title and coordinates."""
     info = WindowInfo(

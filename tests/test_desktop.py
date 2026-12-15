@@ -1001,7 +1001,10 @@ def test_activate_restores_and_maximizes_verified_window(
     monkeypatch.setitem(
         sys.modules,
         "pygetwindow",
-        SimpleNamespace(getWindowsWithTitle=lambda title: [target]),
+        SimpleNamespace(
+            getWindowsWithTitle=lambda title: [target],
+            getActiveWindow=lambda: target,
+        ),
     )
 
     result = WindowFocus().activate(
@@ -1057,7 +1060,10 @@ def test_activate_restores_minimized_window_before_maximizing(
     monkeypatch.setitem(
         sys.modules,
         "pygetwindow",
-        SimpleNamespace(getWindowsWithTitle=lambda title: [target]),
+        SimpleNamespace(
+            getWindowsWithTitle=lambda title: [target],
+            getActiveWindow=lambda: target,
+        ),
     )
 
     result = WindowFocus().activate(
@@ -1174,6 +1180,54 @@ def test_activate_fails_closed_when_maximize_does_not_complete(
         )
     )
     assert calls == ["show:3"]
+
+
+
+def test_activate_returns_false_when_foreground_activation_is_denied(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A maximized window is not reported active when Windows keeps another foreground HWND."""
+    target = SimpleNamespace(
+        title="MetaTrader 5",
+        _hWnd=321,
+        activate=lambda: None,
+    )
+    other = SimpleNamespace(title="Other application", _hWnd=654)
+    monkeypatch.setattr(
+        WindowManager,
+        "_window_process_id",
+        staticmethod(lambda handle: 456 if handle == 321 else 789),
+    )
+    monkeypatch.setattr(
+        WindowFocus,
+        "_window_state",
+        staticmethod(lambda handle: (False, True)),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "pygetwindow",
+        SimpleNamespace(
+            getWindowsWithTitle=lambda title: [target],
+            getActiveWindow=lambda: other,
+        ),
+    )
+
+    with caplog.at_level(logging.ERROR):
+        result = WindowFocus().activate(
+            WindowInfo(
+                "MetaTrader 5",
+                10,
+                20,
+                1280,
+                720,
+                window_handle=321,
+                process_id=456,
+            )
+        )
+
+    assert result is False
+    assert "did not become the foreground window" in caplog.text
 
 
 def test_activate_returns_false_on_error(

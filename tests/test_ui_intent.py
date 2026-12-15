@@ -77,6 +77,8 @@ def make_completion_evidence(
 ) -> CompletionEvidenceReference:
     expected = expected_chart or ChartState("XAUUSD", "H4")
     return CompletionEvidenceReference(
+        intent_id="intent-001",
+        action=UIAction.SWITCH_TIMEFRAME,
         target=target or make_target(),
         expected_chart=expected,
         observed_chart=observed_chart or expected,
@@ -345,4 +347,52 @@ def test_non_completed_audit_rejects_completion_evidence() -> None:
             target=make_target(),
             reason="Review the higher timeframe context",
             completion_evidence=make_completion_evidence(),
+        )
+
+
+def test_completion_evidence_is_bound_to_audit_intent_id() -> None:
+    evidence = make_completion_evidence()
+    mismatched = CompletionEvidenceReference(
+        intent_id="different-intent",
+        action=evidence.action,
+        target=evidence.target,
+        expected_chart=evidence.expected_chart,
+        observed_chart=evidence.observed_chart,
+        screenshot_reference=evidence.screenshot_reference,
+        screenshot_sha256=evidence.screenshot_sha256,
+        captured_at=evidence.captured_at,
+    )
+    with pytest.raises(ValueError, match="intent_id must match"):
+        IntentAuditEvent(
+            intent_id="intent-001",
+            action=UIAction.SWITCH_TIMEFRAME,
+            decision=AuditDecision.COMPLETED,
+            target=make_target(),
+            reason="Review the higher timeframe context",
+            execution_performed=True,
+            completion_evidence=mismatched,
+        )
+
+
+def test_completion_evidence_is_bound_to_audit_action() -> None:
+    evidence = make_completion_evidence()
+    mismatched = CompletionEvidenceReference(
+        intent_id=evidence.intent_id,
+        action=UIAction.ZOOM_IN,
+        target=evidence.target,
+        expected_chart=evidence.expected_chart,
+        observed_chart=evidence.observed_chart,
+        screenshot_reference=evidence.screenshot_reference,
+        screenshot_sha256=evidence.screenshot_sha256,
+        captured_at=evidence.captured_at,
+    )
+    with pytest.raises(ValueError, match="action must match"):
+        IntentAuditEvent(
+            intent_id="intent-001",
+            action=UIAction.SWITCH_TIMEFRAME,
+            decision=AuditDecision.COMPLETED,
+            target=make_target(),
+            reason="Review the higher timeframe context",
+            execution_performed=True,
+            completion_evidence=mismatched,
         )

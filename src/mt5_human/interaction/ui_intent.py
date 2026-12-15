@@ -131,6 +131,12 @@ class UIIntent:
             raise ValueError("intent_id must not contain surrounding whitespace")
         if not isinstance(self.action, UIAction):
             raise TypeError("action must be a UIAction")
+        if not isinstance(self.intent_id, str) or not self.intent_id.strip():
+            raise ValueError("intent_id must be a non-empty string")
+        if self.intent_id != self.intent_id.strip():
+            raise ValueError("intent_id must not contain surrounding whitespace")
+        if not isinstance(self.action, UIAction):
+            raise TypeError("action must be a UIAction")
         if not isinstance(self.target, WindowTarget):
             raise TypeError("target must be a WindowTarget")
         if not isinstance(self.expected_chart, ChartState):
@@ -237,6 +243,8 @@ class CompletionEvidenceReference:
     verify the target process. Those checks belong to a future evidence verifier.
     """
 
+    intent_id: str
+    action: UIAction
     target: WindowTarget
     expected_chart: ChartState
     observed_chart: ChartState
@@ -322,6 +330,14 @@ class IntentAuditEvent:
             if self.decision is not AuditDecision.COMPLETED:
                 raise ValueError(
                     "completion evidence is only valid for completed events"
+                )
+            if self.completion_evidence.intent_id != self.intent_id:
+                raise ValueError(
+                    "completion evidence intent_id must match audit intent_id"
+                )
+            if self.completion_evidence.action is not self.action:
+                raise ValueError(
+                    "completion evidence action must match audit action"
                 )
             if self.completion_evidence.target != self.target:
                 raise ValueError(

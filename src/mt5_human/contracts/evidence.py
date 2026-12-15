@@ -11,18 +11,19 @@ import typing
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import cast
 
 from mt5_human.contracts.time import normalize_utc
 
 
-class _FactoryDefault(datetime):
+class _FactoryDefault:
     """Represent a dataclass default-factory marker in the public signature."""
 
     def __repr__(self) -> str:
         return "<factory>"
 
 
-_DEFAULT_TIMESTAMP = _FactoryDefault(1, 1, 1, tzinfo=UTC)
+_DEFAULT_TIMESTAMP = cast(datetime, _FactoryDefault())
 
 
 def _utc_now() -> datetime:
@@ -30,7 +31,7 @@ def _utc_now() -> datetime:
     return datetime.now(UTC)
 
 
-@dataclass(frozen=True, init=False)
+@dataclass(frozen=True)
 class VisualEvidence:
     """Represent an image and its optional visual evidence metadata."""
 

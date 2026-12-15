@@ -26,13 +26,16 @@
 
 ### A. آزمون‌های خودکار و کیفیت کد
 
-| تاریخ/مبنای گزارش | دامنه و نتیجه ثبت‌شده | محدودیت و نحوه استفاده |
+| تاریخ/مبنای گزارش | فرمان و نتیجهٔ ثبت‌شده | وضعیت انتساب و محدودیت |
 |---|---|---|
-| اجرای محلی Windows در گزارش `test.txt`؛ مخزن محلی `C:\Users\DENIZ\Desktop\mt5-human`؛ Python 3.13.17 | `tests/test_charts.py -v`: تعداد 28 آزمون جمع‌آوری و موفق گزارش شده‌اند؛ شامل استخراج Symbol، Timeframe، XAUUSD، M5، اولویت جفت بازار نسبت به label پنجره و ورودی‌های نامعتبر. | این نتیجه مربوط به تست واحد ChartReader است؛ به‌تنهایی OCR زنده از تصویر MT5 یا دقت OCR را اثبات نمی‌کند. |
-| همان سابقهٔ محلی؛ تغییرات TerminalLauncher در تاریخچهٔ pull | در commit کوتاه‌شدهٔ `0cfce22`: 204 موفق و 1 ناموفق از 205 آزمون؛ شکست `test_launch_returns_false_when_process_check_fails` ثبت شد. پس از به‌روزرسانی به `fba7ad0`، پنج تست `test_terminal_launcher.py` موفق گزارش شدند. | نتیجهٔ 204/1 باید به‌عنوان اجرای دارای شکست باقی بماند؛ پنج تست بعدی فقط همان ماژول را پوشش می‌دهند و به‌تنهایی اجرای کامل suite را پاک نمی‌کنند. SHA کامل و نتیجهٔ نهایی full-suite در این گزارش قابل تثبیت نیست. |
-| همان سابقهٔ محلی | Mypy برای 41 فایل source موفق گزارش شد. Ruff در یک اجرای ثبت‌شده خطای مرتب‌سازی import در `terminal_launcher.py` داشت. | موفقیت Mypy و خطای Ruff نتایج جدا هستند؛ تا زمانی که اجرای Ruff موفق با SHA مشخص ثبت نشود، نباید Ruff را موفق فرض کرد. |
-| اعتبارسنجی محلی روی `54b7bba3498a4f2aa06c4cd9881ed325bae91a6b`؛ گزارش PowerShell جداگانه | `uv sync --locked --extra dev` موفق؛ `uv run python -m pytest -q -rs`: تعداد 516 passed؛ `uv run python -m ruff check .`: موفق؛ `uv run python -m mypy src/mt5_human`: موفق، بدون خطا در 43 فایل. | این نتایج به SHA دقیق فوق محدودند و نباید به SHAهای بعدی یا اجرای live تعمیم داده شوند. این گزارش اجرای واقعی MT5 را اثبات نمی‌کند. |
-| تست Desktop در سابقهٔ قبلی | 17 تست Desktop موفق گزارش شده‌اند. | نتیجهٔ گزارش‌شده حفظ می‌شود؛ بدون SHA و خروجی کامل مستقل، از آن برای بستن Finding استفاده نمی‌شود. |
+| سابقهٔ محلی Windows؛ ChartReader | `uv run pytest tests/test_charts.py -v`: ابتدا 28 passed و در اجرای بعدی 33 passed گزارش شده است. | گزارش‌ها مربوط به تست واحد ChartReader هستند؛ هر اجرا فقط به همان snapshot محلی قابل انتساب است. SHA کامل برای این اجراها در بخش قابل استناد گزارش تثبیت نشده؛ برای بستن Finding یا اثبات OCR زنده استفاده نشوند. |
+| Windows؛ commit `b7df2fc829948641869cfb0a876351483fc9d988` | `uv sync --locked --extra dev` موفق؛ `uv run python -m pytest -q -rs`: **516 passed**؛ `uv run python -m ruff check .`: موفق؛ `uv run python -m mypy src/mt5_human`: بدون خطا در 43 فایل. | SHA در خروجی قبل/بعد اجرا با مقدار مورد انتظار تطبیق داده شده است. این یک اجرای مستقل دیگر از نتیجهٔ 516 passed روی SHA `54b7bba3498a4f2aa06c4cd9881ed325bae91a6b` است که قبلاً ثبت شده بود. |
+| Windows؛ branch `fix/consistent-local-time-display-20261215`؛ SHA `3273e4da038ac1ffaaaeef5d1acc971419778f72` | سه تست رابط گزارش در زمان محلی: **3 passed**؛ همان سه تست با `TZ=UTC`: **3 passed**؛ full suite با `uv run pytest -q`: **509 passed**؛ Ruff موفق؛ Mypy بدون خطا در 43 فایل؛ working tree پاک و SHA محلی با GitHub برابر گزارش شده است. | نتیجه به SHA و محیط گزارش‌شده محدود است. این اجرا، شکست قبلی نمایش timestamp را برای همین سه تست و همین SHA تأیید مجدد می‌کند؛ جایگزین آزمون زنده MT5 نیست. |
+| Windows؛ پس از fast-forward از `e03f6ab` به `5d2f7bb9eea2c0651b147cc3db0127799e1d30f2` | `uv run pytest tests/test_desktop.py -v`: **67 passed**؛ `uv run ruff check src/ tests/`: موفق؛ `uv run mypy src/`: بدون خطا در 42 فایل؛ `uv run pytest -q -rs`: **393 passed**؛ اجرای coverage نیز 393 تست را جمع‌آوری و coverage کل **99%** گزارش کرده است. | گزارش، fast-forward به SHA فوق را پیش از اجرای این مجموعه ثبت می‌کند و همان SHA را در ادامهٔ توالی گزارش چاپ می‌کند. نتیجه به همین snapshot Windows محدود است؛ درصد coverage به‌تنهایی معیار پذیرش قابلیت نیست. |
+| Windows؛ snapshotهای قدیمی‌تر در `test.txt` | `uv run pytest -q -rs`: **371 passed** و در snapshot دیگری **376 passed**؛ Ruff و Mypy در همان توالی‌ها موفق گزارش شده‌اند. | SHA کاملِ یکتای متناظر با هر اجرای 371/376 در خروجی قابل اتکا تثبیت نشده است؛ فقط به‌عنوان سابقهٔ تاریخی نگهداری می‌شوند و به baseline فعلی نسبت داده نمی‌شوند. |
+| Desktop / TerminalLauncher؛ سابقهٔ قبلی | Desktop: 17 passed. پس از شکست یک تست TerminalLauncher در snapshot قدیمی، روی `fba7ad0` پنج تست ماژول TerminalLauncher passed گزارش شده‌اند. | نتایج محدود به ماژول و snapshotهای ذکرشده‌اند؛ موفقیت تست محدودتر، نتیجهٔ full-suite دیگری را پاک نمی‌کند. |
+| اجرای محلی با SHA `80c5a97ebfe3f0e8fdc50653d37f46283a2655fb`؛ branch `audit/branch-001-deep-immutability-20261214` | `uv run pytest -q`: **529 passed**؛ Ruff موفق؛ Mypy بدون خطا در 43 فایل گزارش شده است. | **نتیجهٔ موفقِ تأییدشده محسوب نمی‌شود:** همان گزارش، SHA مورد انتظار شاخهٔ PR را `707f0aa56146a1d7bdef6475e8cd216f0846bb0b` اعلام می‌کند، درحالی‌که HEAD محلی `80c5a97...` بوده؛ همچنین فایل `tests/test_visual_evidence_signature.py` در checkout مورد آزمون وجود نداشته، درحالی‌که در گزارش مراحل دیگر جزو تغییرات staged آمده است. تا تطبیق دقیق tree و working-tree diff، این 529 نتیجه نباید به PR یا SHA ریموت منتسب شود. |
+| Mypy و Ruff در تاریخچهٔ اولیه | Mypy برای 40، 41، 42 و 43 فایل در اجراهای مختلف موفق گزارش شده؛ Ruff در چند اجرای مستقل موفق بوده است. | هر نتیجه به snapshot و فرمان خودش محدود است. یک اجرای قدیمی Ruff با خطای مرتب‌سازی import در `terminal_launcher.py` نیز وجود دارد و نباید حذف یا با اجرای موفق بعدی مخلوط شود. |
 
 ### B. اجرای واقعی Windows و MT5
 
@@ -50,6 +53,55 @@
 5. نتیجهٔ یک ماژول یا unit test جایگزین نتیجهٔ full-suite، CI، یا پذیرش زنده Windows/MT5 نیست.
 6. آزمون ناموفق تا ثبت علت، اصلاح و اجرای تأییدی روی SHA جدید باز می‌ماند؛ موفقیت آزمون محدودتر، شکست قبلی full-suite را خودکار پاک نمی‌کند.
 7. این سیاست برای جلوگیری از تکرار بی‌دلیل است، نه جلوگیری از آزمون ضروری برای تأیید تغییر یا Regression.
+
+### D. فهرست یکپارچهٔ شکست‌ها و بازآزمایی
+
+این فهرست، شکست‌های تاریخی گزارش‌شده را کنار هم نگه می‌دارد. «شکست تست» الزاماً به معنی نقص قطعی محصول نیست؛ ابتدا باید روی SHA مشخص، علت و انتظار تست بررسی شود. موردی فقط پس از اجرای مجدد روی snapshot مشخص و بررسی نتیجه قابل تعیین تکلیف است.
+
+| مورد | شاهد شکست تاریخی | وضعیت پس از شواهد بعدی | اقدام بازآزمایی |
+|---|---|---|---|
+| `test_configuration.py` — نوع خطای `app.name: []` | 11 passed, 1 failed؛ تست `TypeError` انتظار داشت، اما کد `ValueError` برگرداند. | حل‌نشده در شواهد موجود؛ هنوز معلوم نیست قرارداد صحیح TypeError است یا ValueError. | قرارداد اعتبارسنجی را از specification/configuration implementation استخراج کن؛ سپس همان تست را به‌تنهایی، کل `tests/test_configuration.py` و full suite اجرا کن. تا تصمیم قرارداد، assertion را تغییر نده. |
+| `test_vision.py::test_ocr_engine_failure_is_not_reported_as_empty_success` | 1 failed, 29 passed؛ تست `OCRExecutionError` انتظار داشت اما خطا به‌علت ساخت نادرست `TesseractNotFoundError("...")` به `TesseractNotFoundError.__init__() takes 1 positional argument but 2 were given` تبدیل شد و OCR به‌صورت خطای آماده‌سازی ثبت شد. | احتمال وجود اشکال در fixture تست وجود دارد؛ شواهد بعدی تغییر دو خط در تست را نشان می‌دهد، اما خروجی نهایی دقیق همان تست در شواهد حاضر تثبیت نشده است. | تست منفرد را با monkeypatch معتبرِ بدون آرگومان و با exception واقعی اجرا کن؛ سپس کل `tests/test_vision.py` و full suite. بررسی کن خطای engine به‌صورت failure صریح گزارش شود، نه empty success. |
+| `tests/test_desktop.py` — سه تست native Windows | در snapshot `e03f6ab4cccab270a62c029fd5a43753d0ab38b4`: 64 passed, 3 failed؛ دو failure به FakeUser32/APIهای native ناقص و یکی به مسیر احراز هویت پنجره مربوط بود. | پس از fast-forward به `5d2f7bb9eea2c0651b147cc3db0127799e1d30f2)، ماژول Desktop با 67 passed گزارش شد؛ سپس در snapshot بعدی 69 تست Desktop نیز اجرا شده‌اند. | برای ثبت رفع قطعی، سه تست نام‌برده را روی SHA فعلی جداگانه اجرا کن و بعد کل ماژول Desktop؛ نتیجهٔ 67 passed تاریخی را به SHA فعلی تعمیم نده. |
+| `tests/test_vision.py::test_coordinate_mapper_rejects_non_positive_window_dimensions` | 1 failed, 370 passed؛ پیام واقعی `image dimensions must be positive` با regex مورد انتظار `window dimensions must be positive` تطبیق نداشت. | یک full suite بعدی با 376 passed گزارش شده، اما SHA و رابطهٔ دقیق آن با اصلاح این assertion از متن موجود قابل تثبیت نیست. | تست منفرد و کل `tests/test_vision.py` را اجرا کن؛ تصمیم بگیر قرارداد پیام خطا باید به ورودی اشاره کند یا به ابعاد تصویر. بدون بررسی قرارداد، متن خطا یا تست را تغییر نده. |
+| `tests/test_interface.py::test_show_report` | full suite در یک snapshot: 1 failed, 556 passed؛ timestamp مورد انتظار UTC با timestamp محلی نمایش‌داده‌شده تفاوت داشت. | روی SHA `3273e4da038ac1ffaaaeef5d1acc971419778f72` سه تست گزارش در زمان محلی و UTC هر کدام 3 passed و full suite برابر 509 passed شد. | در صورت تغییر کد/محیط مرتبط، همان سه تست را در local و UTC تکرار کن؛ در غیر این صورت به‌عنوان regression رفع‌شده در آن SHA ثبت و از تکرار بی‌دلیل پرهیز کن. |
+| `test_launch_returns_false_when_process_check_fails` | در snapshot `0cfce22`: 1 failure در مجموعهٔ 24 تست؛ launcher با وجود خطای tasklist به `Popen` رسید. | پس از به‌روزرسانی به `fba7ad0)، پنج تست TerminalLauncher passed گزارش شدند؛ اجرای کامل قبلی 204 passed / 1 failed باقی می‌ماند. | اگر launcher یا قرارداد تشخیص process تغییر کرده، همان تست را روی SHA فعلی اجرا کن؛ در غیر این صورت نتیجهٔ محدود بعدی را حفظ و full-suite شکست تاریخی را به‌عنوان نتیجهٔ همان SHA نگه دار. |
+| `tests/test_interface.py` و snapshotهای قدیمی دیگر | در گزارش‌های تاریخی شکست‌های متعدد با شمارش‌های 393، 376، 371 و 556/1 دیده می‌شود؛ بعضی خروجی‌ها متعلق به SHAهای متفاوت‌اند. | نتایج 393 و 509 در جدول A با snapshotهای قابل انتساب ثبت شده‌اند؛ نتایج بدون SHA قابل اتکا، unresolved provenance هستند. | هیچ شمارش کلی را با شمارش اجرای دیگر ادغام نکن؛ برای هر بازآزمایی، ابتدا SHA و `git status --short` را ثبت کن. |
+
+#### اجرای یک‌جای بازآزمایی شکست‌های باز
+
+پس از checkout کردن SHA موردنظر و اطمینان از clean بودن working tree، ابتدا تست‌های مستقل زیر اجرا شوند؛ سپس suiteهای ماژولی و در پایان full suite. این فرمان‌ها فقط تست اجرا می‌کنند و فایل/کد را تغییر نمی‌دهند:
+
+```powershell
+$ErrorActionPreference = "Stop"
+Write-Host "=== BASELINE ==="
+git branch --show-current
+git rev-parse HEAD
+git status --short
+
+Write-Host "=== CONFIGURATION FAILURE ==="
+uv run pytest tests/test_configuration.py -q -rs
+
+Write-Host "=== OCR ENGINE FAILURE ==="
+uv run pytest tests/test_vision.py::test_ocr_engine_failure_is_not_reported_as_empty_success -q -rs
+
+Write-Host "=== COORDINATE MAPPER FAILURE ==="
+uv run pytest tests/test_vision.py::test_coordinate_mapper_rejects_non_positive_window_dimensions -q -rs
+
+Write-Host "=== DESKTOP REGRESSIONS ==="
+uv run pytest tests/test_desktop.py -q -rs
+
+Write-Host "=== INTERFACE TIME REGRESSIONS ==="
+uv run pytest tests/test_interface.py::test_show_report tests/test_interface.py::test_show_recent_reports tests/test_interface.py::test_show_report_includes_visual_evidence -q -rs
+
+Write-Host "=== TERMINAL LAUNCHER REGRESSION ==="
+uv run pytest tests/test_terminal_launcher.py::test_launch_returns_false_when_process_check_fails -q -rs
+
+Write-Host "=== FULL SUITE ==="
+uv run pytest -q -rs
+```
+
+**قید اجرا:** اجرای این مجموعه روی Windows محلی کاربر انجام می‌شود؛ ثبت فرمان در دفتر به معنی اجرای آن نیست. خروجی خام، exit code، SHA کامل، نسخه Python و وضعیت working tree باید پس از اجرا ضمیمه شوند. هر failure باید باز بماند تا علت ریشه‌ای، اصلاح مجاز و آزمون تأییدی ثبت شود.
 
 **وضعیت Findingها:** این سابقه به‌خودی‌خود هیچ Findingی را نمی‌بندد. به‌ویژه `LIVE-001` و `CHART-001` همچنان باز هستند؛ اجرای زنده 2026-12-15 فقط اجرای Pipeline و ذخیره‌سازی را اثبات می‌کند، نه استخراج صحیح Symbol/Timeframe. `TEST-001` نیز تا تعریف نگاشت پوشش نیازمندی‌ها به آزمون و معیار پوشش، باز می‌ماند.
 

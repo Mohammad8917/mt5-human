@@ -896,3 +896,135 @@ def test_restored_observation_data_remains_deeply_immutable(
     snapshot["nested"]["labels"].append("H1")
     snapshot["nested"]["new"] = "value"
     assert restored.data == {"nested": {"labels": ["EURUSD", "M15"]}}
+
+
+@pytest.mark.parametrize(
+    "region_json",
+    [
+        "[true, 2, 3, 4]",
+        "[1.5, 2, 3, 4]",
+        '["1", 2, 3, 4]',
+        "[1, 2, 3]",
+        "not-json",
+    ],
+)
+def test_legacy_screenshot_migration_rejects_noncanonical_region_atomically(
+    tmp_path, monkeypatch, region_json: str
+) -> None:
+    path = tmp_path / "legacy-invalid-screenshot.db"
+    monkeypatch.setattr(database, "DATABASE_PATH", path)
+    with sqlite3.connect(path) as legacy:
+        legacy.execute(
+            "CREATE TABLE screenshot_evidence (id INTEGER PRIMARY KEY, "
+            "image_path TEXT NOT NULL, timestamp TEXT NOT NULL, region TEXT NOT NULL, "
+            "integrity_hash TEXT)"
+        )
+        legacy.execute(
+            "INSERT INTO screenshot_evidence VALUES "
+            "(17, 'legacy.png', '2026-12-14T12:00:00', ?, 'sha256:legacy')",
+            (region_json,),
+        )
+
+    with pytest.raises(ValueError, match="Legacy screenshot evidence 17"):
+        ScreenshotRepository().get_by_id(17)
+
+    # A rejected migration must leave the original schema and raw bytes intact.
+    with sqlite3.connect(path) as unchanged:
+        columns = unchanged.execute(
+            "PRAGMA table_info(screenshot_evidence)"
+        ).fetchall()
+        image_path_column = next(row for row in columns if row[1] == "image_path")
+        assert image_path_column[3] == 1
+        assert unchanged.execute(
+            "SELECT region FROM screenshot_evidence WHERE id = 17"
+        ).fetchone() == (region_json,)
+        assert unchanged.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' "
+            "AND name = 'screenshot_evidence_legacy'"
+        ).fetchone() is None
+
+
+@pytest.mark.parametrize("conclusion", [None, 42, False, {"text": "invalid"}])
+def test_legacy_analysis_migration_rejects_invalid_conclusion_atomically(
+    tmp_path, monkeypatch, conclusion: object
+) -> None:
+    path = tmp_path / "legacy-invalid-conclusion.db"
+    monkeypatch.setattr(database, "DATABASE_PATH", path)
+    payload = {
+        "observations": [],
+        "evidence": None,
+        "conclusion": conclusion,
+        "timestamp": "2026-12-14T12:00:00",
+    }
+    raw_json = json.dumps(payload)
+    with sqlite3.connect(path) as legacy:
+        legacy.execute(
+            "CREATE TABLE analysis_reports (id INTEGER PRIMARY KEY, report_json TEXT NOT NULL)"
+        )
+        legacy.execute(
+            "INSERT INTO analysis_reports (id, report_json) VALUES (23, ?)",
+            (raw_json,),
+        )
+
+    with pytest.raises(ValueError, match="Legacy analysis report 23"):
+        AnalysisRepository().get_by_id(23)
+
+    # The migration transaction must restore the source table on rejection.
+    with sqlite3.connect(path) as unchanged:
+        columns = unchanged.execute("PRAGMA table_info(analysis_reports)").fetchall()
+        assert [row[1] for row in columns] == ["id", "report_json"]
+        assert unchanged.execute(
+            "SELECT report_json FROM analysis_reports WHERE id = 23"
+        ).fetchone() == (raw_json,)
+        assert unchanged.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' "
+            "AND name = 'analysis_reports_legacy'"
+        ).fetchone() is None
+
+
+@pytest.mark.parametrize(
+    "region",
+    [
+        [True, 2, 3, 4],
+        [1.25, 2, 3, 4],
+        ["1", 2, 3, 4],
+        [1, 2, 3],
+    ],
+)
+def test_legacy_analysis_migration_rejects_region_without_coercion(
+    tmp_path, monkeypatch, region: list[object]
+) -> None:
+    path = tmp_path / "legacy-invalid-report-region.db"
+    monkeypatch.setattr(database, "DATABASE_PATH", path)
+    payload = {
+        "observations": [],
+        "evidence": {
+            "image_path": "legacy.png",
+            "timestamp": "2026-12-14T12:00:00",
+            "region": region,
+            "integrity_hash": "sha256:legacy",
+        },
+        "conclusion": "legacy report",
+        "timestamp": "2026-12-14T12:01:00",
+    }
+    raw_json = json.dumps(payload)
+    with sqlite3.connect(path) as legacy:
+        legacy.execute(
+            "CREATE TABLE analysis_reports (id INTEGER PRIMARY KEY, report_json TEXT NOT NULL)"
+        )
+        legacy.execute(
+            "INSERT INTO analysis_reports (id, report_json) VALUES (29, ?)",
+            (raw_json,),
+        )
+
+    with pytest.raises((TypeError, ValueError)):
+        AnalysisRepository().get_by_id(29)
+
+    with sqlite3.connect(path) as unchanged:
+        assert unchanged.execute(
+            "SELECT report_json FROM analysis_reports WHERE id = 29"
+        ).fetchone() == (raw_json,)
+        assert unchanged.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' "
+            "AND name = 'analysis_reports_legacy'"
+        ).fetchone() is None

@@ -1,7 +1,7 @@
 """Offline tests for the typed, non-executing MT5 UI intent contract."""
 
 from dataclasses import FrozenInstanceError
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
@@ -155,6 +155,18 @@ def test_intent_rejects_naive_timestamp() -> None:
         make_intent(created_at=datetime(2026, 12, 15, 12, 0))
 
 
+def test_intent_normalizes_aware_timestamp_to_utc() -> None:
+    local_time = datetime(
+        2026,
+        12,
+        15,
+        14,
+        0,
+        tzinfo=timezone(timedelta(hours=2)),
+    )
+    assert make_intent(created_at=local_time).created_at == local_time.astimezone(UTC)
+
+
 def test_intent_requires_reason_and_identifier() -> None:
     with pytest.raises(ValueError, match="intent_id"):
         make_intent(intent_id=" ")
@@ -219,6 +231,26 @@ def test_non_execution_audit_decisions_cannot_claim_execution(
 ) -> None:
     with pytest.raises(ValueError, match="must not claim execution"):
         make_audit_event(decision, execution_performed=True)
+
+
+def test_audit_event_normalizes_aware_timestamp_to_utc() -> None:
+    local_time = datetime(
+        2026,
+        12,
+        15,
+        14,
+        0,
+        tzinfo=timezone(timedelta(hours=2)),
+    )
+    event = IntentAuditEvent(
+        intent_id="intent-001",
+        action=UIAction.ZOOM_IN,
+        decision=AuditDecision.AUTHORIZED,
+        target=make_target(),
+        reason="Inspect chart framing",
+        occurred_at=local_time,
+    )
+    assert event.occurred_at == local_time.astimezone(UTC)
 
 
 def test_failed_audit_can_record_uncertain_execution_state() -> None:

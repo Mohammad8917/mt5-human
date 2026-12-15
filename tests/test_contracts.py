@@ -278,6 +278,34 @@ def test_visual_evidence_preserves_dataclass_api(tmp_path: Path) -> None:
     )
 
 
+@pytest.mark.parametrize("timestamp", ["2026-12-14T12:00:00", None, 123, object()])
+def test_visual_evidence_rejects_non_datetime_timestamps(
+    tmp_path: Path, timestamp: object
+) -> None:
+    with pytest.raises(TypeError, match="timestamp"):
+        VisualEvidence(
+            image_path=tmp_path / "capture.png",
+            timestamp=timestamp,  # type: ignore[arg-type]
+        )
+
+
+def test_visual_evidence_repr_preserves_dataclass_fields(tmp_path: Path) -> None:
+    evidence = VisualEvidence(
+        image_path=tmp_path / "capture.png",
+        timestamp=datetime(2026, 12, 14, 12, 0, tzinfo=UTC),
+        region=(10, 20, 100, 200),
+        integrity_hash="sha256:example",
+    )
+
+    representation = repr(evidence)
+
+    assert representation.startswith("VisualEvidence(")
+    assert "image_path=" in representation
+    assert "timestamp=" in representation
+    assert "region=" in representation
+    assert "integrity_hash=" in representation
+
+
 def test_visual_evidence_timestamp_default_factory_metadata_is_consistent(
     tmp_path: Path,
 ) -> None:

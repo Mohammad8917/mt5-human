@@ -116,7 +116,7 @@ jobs:
 
       - name: Verify effective local timezone and UTC offset
         run: |
-          python -c "import os, time; from datetime import UTC, datetime; time.tzset(); actual = int(datetime(2026, 1, 15, tzinfo=UTC).astimezone().utcoffset().total_seconds()); expected = int(os.environ['EXPECTED_OFFSET_SECONDS']); print(f'TZ={os.environ["TZ"]} actual_offset={actual} expected_offset={expected}'); assert actual == expected, f'Expected UTC offset {expected}, got {actual}'"
+          python -c 'import os, time; from datetime import UTC, datetime; time.tzset(); actual = int(datetime(2026, 1, 15, tzinfo=UTC).astimezone().utcoffset().total_seconds()); expected = int(os.environ["EXPECTED_OFFSET_SECONDS"]); print("TZ={} actual_offset={} expected_offset={}".format(os.environ["TZ"], actual, expected)); assert actual == expected, "Expected UTC offset {}, got {}".format(expected, actual)'
 
       # Run the complete suite in both UTC and non-UTC host-local environments.
       - name: Run full test suite

@@ -95,17 +95,7 @@ class AnalysisRepository:
 
             if evidence_data is not None and evidence_id is None:
                 evidence_timestamp = self._normalized_timestamp(evidence_data["timestamp"])
-                region_data = evidence_data.get("region")
-                region = (
-                    (
-                        int(region_data[0]),
-                        int(region_data[1]),
-                        int(region_data[2]),
-                        int(region_data[3]),
-                    )
-                    if region_data is not None
-                    else None
-                )
+                region = evidence_data.get("region")
                 legacy_evidence = VisualEvidence(
                     image_path=(
                         Path(evidence_data["image_path"])
@@ -121,6 +111,31 @@ class AnalysisRepository:
                     connection=connection,
                     allow_missing_path=True,
                 )
+
+            try:
+                legacy_observations = tuple(
+                    Observation(
+                        source=item["source"],
+                        timestamp=normalize_utc(datetime.fromisoformat(item["timestamp"])),
+                        confidence=item["confidence"],
+                        data=item["data"],
+                    )
+                    for item in payload["observations"]
+                )
+                # Validate the complete D-02 report contract before persisting
+                # any migrated representation. The enclosing transaction rolls
+                # back the entire migration if a historical record is invalid.
+                AnalysisReport(
+                    observations=legacy_observations,
+                    conclusion=payload["conclusion"],
+                    timestamp=datetime.fromisoformat(payload["timestamp"]),
+                    evidence_id=evidence_id,
+                )
+            except (KeyError, TypeError, ValueError) as exc:
+                raise ValueError(
+                    f"Legacy analysis report {report_id} is incompatible "
+                    "with the current report contract"
+                ) from exc
 
             payload["evidence_id"] = evidence_id
             connection.execute(

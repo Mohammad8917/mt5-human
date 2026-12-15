@@ -1028,3 +1028,42 @@ def test_legacy_analysis_migration_rejects_region_without_coercion(
             "SELECT name FROM sqlite_master WHERE type = 'table' "
             "AND name = 'analysis_reports_legacy'"
         ).fetchone() is None
+
+
+def test_save_does_not_commit_new_report_when_legacy_migration_is_invalid(
+    tmp_path, monkeypatch
+) -> None:
+    path = tmp_path / "legacy-invalid-save.db"
+    monkeypatch.setattr(database, "DATABASE_PATH", path)
+    payload = {
+        "observations": [],
+        "evidence": None,
+        "conclusion": 123,
+        "timestamp": "2026-12-14T12:00:00",
+    }
+    raw_json = json.dumps(payload)
+    with sqlite3.connect(path) as legacy:
+        legacy.execute(
+            "CREATE TABLE analysis_reports (id INTEGER PRIMARY KEY, report_json TEXT NOT NULL)"
+        )
+        legacy.execute(
+            "INSERT INTO analysis_reports (id, report_json) VALUES (31, ?)",
+            (raw_json,),
+        )
+
+    valid_new_report = AnalysisReport(observations=(), conclusion="new valid report")
+    with pytest.raises(ValueError, match="Legacy analysis report 31"):
+        AnalysisRepository().save(valid_new_report)
+
+    # A failed historical validation must roll back both migration and new save.
+    with sqlite3.connect(path) as unchanged:
+        assert [row[1] for row in unchanged.execute(
+            "PRAGMA table_info(analysis_reports)"
+        ).fetchall()] == ["id", "report_json"]
+        assert unchanged.execute(
+            "SELECT report_json FROM analysis_reports WHERE id = 31"
+        ).fetchone() == (raw_json,)
+        assert unchanged.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' "
+            "AND name = 'analysis_reports_legacy'"
+        ).fetchone() is None

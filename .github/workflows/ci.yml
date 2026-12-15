@@ -77,3 +77,47 @@ jobs:
 
       - name: Run Mypy
         run: uv run python -m mypy src/mt5_human
+
+  timezone:
+    name: Python 3.13.17 / timezone ${{ matrix.timezone }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - timezone: UTC
+            expected_offset_seconds: 0
+          - timezone: America/Los_Angeles
+            expected_offset_seconds: -28800
+    env:
+      TZ: ${{ matrix.timezone }}
+      EXPECTED_OFFSET_SECONDS: ${{ matrix.expected_offset_seconds }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.13.17"
+
+      - name: Verify exact Python version
+        run: python -c "import sys; assert sys.version_info[:3] == (3, 13, 17), sys.version"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+        with:
+          version: "0.13.13"
+          enable-cache: true
+
+      - name: Install locked dependencies
+        run: uv sync --locked --extra dev
+
+      - name: Verify effective local timezone and UTC offset
+        run: |
+          python -c "import os, time; from datetime import UTC, datetime; time.tzset(); actual = int(datetime(2026, 1, 15, tzinfo=UTC).astimezone().utcoffset().total_seconds()); expected = int(os.environ['EXPECTED_OFFSET_SECONDS']); print(f'TZ={os.environ["TZ"]} actual_offset={actual} expected_offset={expected}'); assert actual == expected, f'Expected UTC offset {expected}, got {actual}'"
+
+      # Run the complete suite in both UTC and non-UTC host-local environments.
+      - name: Run full test suite
+        run: uv run python -m pytest -q -rs

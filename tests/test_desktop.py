@@ -711,6 +711,54 @@ def test_screen_capture_saves_png_for_exact_window_region(
     assert capture.desktop_state.window_info == window
 
 
+def test_screen_capture_handles_negative_virtual_origin_and_cross_monitor_window(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """A window spanning monitors is captured in the virtual desktop coordinate space."""
+    regions: list[dict[str, int]] = []
+    screenshot = SimpleNamespace(rgb=b"cross-monitor-pixels", size=(1800, 900))
+
+    class FakeCapture:
+        monitors: ClassVar[list[dict[str, int]]] = [
+            {"left": -1280, "top": -200, "width": 3200, "height": 1280}
+        ]
+
+        def __enter__(self) -> Self:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def grab(self, region: dict[str, int]) -> SimpleNamespace:
+            regions.append(region)
+            return screenshot
+
+    def fake_to_png(rgb: bytes, size: tuple[int, int], output: str) -> None:
+        assert rgb == b"cross-monitor-pixels"
+        assert size == (1800, 900)
+        Path(output).write_bytes(b"cross-monitor-png")
+
+    monkeypatch.setattr("mt5_human.desktop.screen_capture.mss.mss", FakeCapture)
+    monkeypatch.setattr("mt5_human.desktop.screen_capture.tools.to_png", fake_to_png)
+
+    window = WindowInfo("MetaTrader 5", -100, 100, 1800, 900, dpi_scale=1.5)
+    capture = ScreenCapture(tmp_path / "screenshots")
+    result = capture.capture_window(window)
+
+    assert result is not None
+    assert result.read_bytes() == b"cross-monitor-png"
+    assert regions == [{"left": -100, "top": 100, "width": 1800, "height": 900}]
+    assert capture.desktop_state is not None
+    assert (
+        capture.desktop_state.screen_left,
+        capture.desktop_state.screen_top,
+        capture.desktop_state.screen_width,
+        capture.desktop_state.screen_height,
+    ) == (-1280, -200, 3200, 1280)
+    assert capture.desktop_state.dpi_scale == 1.5
+
+
 def test_screen_capture_rejects_window_outside_virtual_desktop(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -860,6 +908,28 @@ def test_desktop_state_checks_virtual_desktop_bounds() -> None:
     outside = WindowInfo("MetaTrader 5", 100, 100, 800, 600)
     assert state.contains_window(inside)
     assert not state.contains_window(outside)
+
+
+@pytest.mark.parametrize(
+    "window",
+    [
+        WindowInfo("MT5", -1281, -200, 800, 600),
+        WindowInfo("MT5", -1280, -201, 800, 600),
+        WindowInfo("MT5", 1920, 100, 1, 600),
+        WindowInfo("MT5", 100, 1080, 800, 1),
+    ],
+)
+def test_desktop_state_rejects_each_edge_outside_negative_origin_virtual_desktop(
+    window: WindowInfo,
+) -> None:
+    state = DesktopState(
+        screen_width=3200,
+        screen_height=1280,
+        screen_left=-1280,
+        screen_top=-200,
+    )
+
+    assert not state.contains_window(window)
 
 
 def test_desktop_state_is_frozen() -> None:

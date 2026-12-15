@@ -96,16 +96,21 @@ class AnalysisRepository:
             if evidence_data is not None and evidence_id is None:
                 evidence_timestamp = self._normalized_timestamp(evidence_data["timestamp"])
                 region = evidence_data.get("region")
-                legacy_evidence = VisualEvidence(
-                    image_path=(
-                        Path(evidence_data["image_path"])
-                        if evidence_data.get("image_path") is not None
-                        else None
-                    ),
-                    timestamp=datetime.fromisoformat(evidence_timestamp),
-                    region=region,
-                    integrity_hash=evidence_data.get("integrity_hash"),
-                )
+                try:
+                    legacy_evidence = VisualEvidence(
+                        image_path=(
+                            Path(evidence_data["image_path"])
+                            if evidence_data.get("image_path") is not None
+                            else None
+                        ),
+                        timestamp=datetime.fromisoformat(evidence_timestamp),
+                        region=region,
+                        integrity_hash=evidence_data.get("integrity_hash"),
+                    )
+                except (TypeError, ValueError) as exc:
+                    raise ValueError(
+                        f"Legacy analysis report {report_id} contains invalid evidence"
+                    ) from exc
                 evidence_id = self._screenshot_repository.save(
                     legacy_evidence,
                     connection=connection,

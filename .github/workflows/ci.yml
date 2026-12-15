@@ -1,0 +1,123 @@
+name: CI
+
+# The acceptance run records every pytest skip reason and exact toolchain version.
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - integration/branch-001-pr3-pr4-validation
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Python 3.13.17 / ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - windows-latest
+          - ubuntu-latest
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.13.17"
+
+      - name: Verify exact Python version
+        run: python -c "import sys; assert sys.version_info[:3] == (3, 13, 17), sys.version"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+        with:
+          version: "0.13.13"
+          enable-cache: true
+
+      - name: Install locked dependencies
+        run: uv sync --locked --extra dev
+
+      - name: Report toolchain versions
+        run: |
+          python --version
+          uv --version
+          uv run python -m pytest --version
+          uv run python -m ruff --version
+          uv run python -m mypy --version
+
+      # -rs is required to expose platform-specific skip reasons.
+      # Keep this output when changing pytest options.
+      # Integration acceptance also exercises SQLite rollback and schema migrations.
+      # Contract timestamps remain UTC in storage and convert only when rendered.
+      # Windows uses the locked tzdata package for deterministic DST coverage.
+      # The final lint gate must remain green on both platforms.
+      # OCR confidence values are validated before coercion for strict typing.
+      # Tests assert the typed configuration and result errors explicitly.
+      # Final acceptance covers all integrated code and migration contracts.
+      # New pathless evidence is rejected outside legacy migration.
+      # Module headers are checked on the exact integrated Python 3.13.17 tree.
+      # Keep UTC assertions synchronized with all legacy report serialization tests.
+      - name: Run test suite
+        run: uv run python -m pytest -q -rs
+
+      - name: Run Ruff
+        run: uv run python -m ruff check .
+
+      - name: Run Mypy
+        run: uv run python -m mypy src/mt5_human
+
+  timezone:
+    name: Python 3.13.17 / timezone ${{ matrix.timezone }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - timezone: UTC
+            expected_offset_seconds: 0
+          - timezone: America/Los_Angeles
+            expected_offset_seconds: -28800
+    env:
+      TZ: ${{ matrix.timezone }}
+      EXPECTED_OFFSET_SECONDS: ${{ matrix.expected_offset_seconds }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.13.17"
+
+      - name: Verify exact Python version
+        run: python -c "import sys; assert sys.version_info[:3] == (3, 13, 17), sys.version"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+        with:
+          version: "0.13.13"
+          enable-cache: true
+
+      - name: Install locked dependencies
+        run: uv sync --locked --extra dev
+
+      - name: Verify effective local timezone and UTC offset
+        run: |
+          python -c 'import os, time; from datetime import UTC, datetime; time.tzset(); actual = int(datetime(2026, 1, 15, tzinfo=UTC).astimezone().utcoffset().total_seconds()); expected = int(os.environ["EXPECTED_OFFSET_SECONDS"]); print("TZ={} actual_offset={} expected_offset={}".format(os.environ["TZ"], actual, expected)); assert actual == expected, "Expected UTC offset {}, got {}".format(expected, actual)'
+
+      # Run the complete suite in both UTC and non-UTC host-local environments.
+      - name: Run full test suite
+        run: uv run python -m pytest -q -rs

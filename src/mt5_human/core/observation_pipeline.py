@@ -209,7 +209,10 @@ class ObservationPipeline:
                 ocr_observation,
                 window_info,
             )
-        chart_observation = self._chart_reader.read_chart(ocr_observation)
+        chart_observation = self._chart_reader.read_chart(
+            ocr_observation,
+            window_title=window_info.title if window_info is not None else None,
+        )
 
         # The pipeline is the transaction coordinator. Every repository write
         # below receives the same connection and must not commit independently.

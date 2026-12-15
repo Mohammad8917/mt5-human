@@ -21,6 +21,53 @@ from mt5_human.storage.observation_repository import ObservationRepository
 from mt5_human.storage.screenshot_repository import ScreenshotRepository
 
 
+def test_pipeline_extracts_chart_labels_from_verified_window_title(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    image_path = tmp_path / "mt5-window-title.png"
+    image_path.write_bytes(b"fake-image-content")
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "window-title.db")
+    ocr_result = Observation(
+        source="ocr:mt5-window-title.png",
+        confidence=0.0,
+        data={"texts": ["Metagold-Server", "Demo Account", "Hedge"]},
+    )
+
+    class FakeTextRecognition:
+        def extract_text(
+            self,
+            path: Path,
+            confidence_threshold: float,
+            lang: str,
+        ) -> Observation:
+            assert path == image_path
+            return ocr_result
+
+    window = WindowInfo(
+        title=(
+            "89084716 - Metagold-Server: Demo Account - Hedge - "
+            "Metagold LLC - [XAUUSD.,M5]"
+        ),
+        left=0,
+        top=0,
+        width=1280,
+        height=720,
+    )
+    pipeline = ObservationPipeline(
+        text_recognition=FakeTextRecognition(),  # type: ignore[arg-type]
+    )
+
+    report = pipeline.process(image_path, window_info=window)
+    chart_observation = report.observations[1]
+
+    assert chart_observation.data["symbol"] == "XAUUSD"
+    assert chart_observation.data["timeframe"] == "M5"
+    assert chart_observation.data["symbol_source"] == "window_title"
+    assert chart_observation.data["timeframe_source"] == "window_title"
+    assert "no trading recommendation" in report.conclusion
+
+
 def test_pipeline_processes_and_persists_image_end_to_end(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

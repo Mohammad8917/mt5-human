@@ -39,7 +39,7 @@ _MARKET_CODES = frozenset(
 
 
 class ChartReader:
-    """Extract chart symbol and timeframe from text produced by OCR."""
+    """Extract chart labels from OCR text and verified MT5 window metadata."""
 
     @staticmethod
     def _is_supported_symbol(symbol: str) -> bool:
@@ -65,8 +65,44 @@ class ChartReader:
                 return symbol
         return symbols[0] if symbols else None
 
-    def read_chart(self, ocr_observation: Observation) -> Observation:
-        """Return chart metadata while preserving the input observation context."""
+    @staticmethod
+    def _window_title_labels(
+        window_title: str | None,
+    ) -> tuple[list[str], list[str]]:
+        """Extract labels only from MT5's final bracketed chart-title segment."""
+        if window_title is None:
+            return [], []
+        if not isinstance(window_title, str):
+            raise TypeError("window_title must be a string or None")
+
+        title_match = re.search(r"\[([^\[\]]+)\]\s*$", window_title.strip())
+        if title_match is None:
+            return [], []
+
+        chart_segment = title_match.group(1).upper()
+        symbols: list[str] = []
+        for match in _SYMBOL_PATTERN.findall(chart_segment):
+            if (
+                match not in _SYMBOL_BLACKLIST
+                and match not in symbols
+                and ChartReader._is_supported_symbol(match)
+            ):
+                symbols.append(match)
+
+        timeframes: list[str] = []
+        for match in _TIMEFRAME_PATTERN.findall(chart_segment):
+            timeframe = match.upper()
+            if timeframe not in timeframes:
+                timeframes.append(timeframe)
+        return symbols, timeframes
+
+    def read_chart(
+        self,
+        ocr_observation: Observation,
+        *,
+        window_title: str | None = None,
+    ) -> Observation:
+        """Read OCR labels, preferring chart metadata from the verified MT5 title."""
         if not isinstance(ocr_observation, Observation):
             raise TypeError("ocr_observation must be an Observation")
 
@@ -79,8 +115,8 @@ class ChartReader:
             logger.warning("OCR observation contains an invalid 'texts' value")
             texts = []
 
-        all_symbols: list[str] = []
-        all_timeframes: list[str] = []
+        ocr_symbols: list[str] = []
+        ocr_timeframes: list[str] = []
 
         for text in texts:
             normalized = text.upper()
@@ -88,24 +124,53 @@ class ChartReader:
             for match in _SYMBOL_PATTERN.findall(normalized):
                 if (
                     match not in _SYMBOL_BLACKLIST
-                    and match not in all_symbols
+                    and match not in ocr_symbols
                     and self._is_supported_symbol(match)
                 ):
-                    all_symbols.append(match)
+                    ocr_symbols.append(match)
 
             for match in _TIMEFRAME_PATTERN.findall(normalized):
                 timeframe = match.upper()
-                if timeframe not in all_timeframes:
-                    all_timeframes.append(timeframe)
+                if timeframe not in ocr_timeframes:
+                    ocr_timeframes.append(timeframe)
+
+        title_symbols, title_timeframes = self._window_title_labels(window_title)
+        all_symbols = title_symbols + [
+            symbol for symbol in ocr_symbols if symbol not in title_symbols
+        ]
+        all_timeframes = title_timeframes + [
+            timeframe
+            for timeframe in ocr_timeframes
+            if timeframe not in title_timeframes
+        ]
+
+        selected_title_symbol = self._select_symbol(title_symbols)
+        selected_ocr_symbol = self._select_symbol(ocr_symbols)
+        selected_title_timeframe = (
+            title_timeframes[0] if title_timeframes else None
+        )
+        selected_ocr_timeframe = (
+            ocr_timeframes[0] if ocr_timeframes else None
+        )
 
         return Observation(
             source="chart_reader",
             timestamp=ocr_observation.timestamp,
             confidence=ocr_observation.confidence,
             data={
-                "symbol": self._select_symbol(all_symbols),
-                "timeframe": all_timeframes[0] if all_timeframes else None,
+                "symbol": selected_title_symbol or selected_ocr_symbol,
+                "timeframe": selected_title_timeframe or selected_ocr_timeframe,
                 "all_symbols": all_symbols,
                 "all_timeframes": all_timeframes,
+                "symbol_source": (
+                    "window_title"
+                    if selected_title_symbol is not None
+                    else "ocr" if selected_ocr_symbol is not None else None
+                ),
+                "timeframe_source": (
+                    "window_title"
+                    if selected_title_timeframe is not None
+                    else "ocr" if selected_ocr_timeframe is not None else None
+                ),
             },
         )

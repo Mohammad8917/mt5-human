@@ -60,7 +60,7 @@ def test_find_mt5_window_returns_window_info(monkeypatch: pytest.MonkeyPatch) ->
         "_process_executable_path",
         staticmethod(
             lambda process_id: Path(
-                r"C:\\Program Files\\MetaTrader 5\\terminal64.exe"
+                r"C:\Program Files\MetaTrader 5\terminal64.exe"
             )
         ),
     )
@@ -380,7 +380,7 @@ def test_find_mt5_window_rejects_multiple_windows_from_configured_executable(
         WindowManager,
         "_process_executable_path",
         staticmethod(
-            lambda process_id: Path(r"C:\\Program Files\\MetaTrader 5\\terminal64.exe")
+            lambda process_id: Path(r"C:\Program Files\MetaTrader 5\terminal64.exe")
         ),
     )
     monkeypatch.setitem(

@@ -418,6 +418,27 @@ def test_native_process_identity_is_rejected_off_windows(
     with pytest.raises(RuntimeError, match="only on Windows"):
         WindowManager._process_executable_path(456)
 
+
+def test_windows_executable_path_normalizes_repeated_backslashes() -> None:
+    assert WindowManager._normalize_executable_path(
+        r"C:\\Program Files\\MetaTrader 5\\terminal64.exe"
+    ) == r"c:\program files\metatrader 5\terminal64.exe"
+
+
+def test_windows_executable_path_normalizes_slashes_and_dot_segments() -> None:
+    assert WindowManager._normalize_executable_path(
+        "C:/Program Files/MetaTrader 5/bin/../terminal64.exe"
+    ) == r"c:\program files\metatrader 5\terminal64.exe"
+
+
+def test_windows_executable_path_comparison_is_case_insensitive() -> None:
+    assert WindowManager._normalize_executable_path(
+        r"C:\PROGRAM FILES\METATRADER 5\TERMINAL64.EXE"
+    ) == WindowManager._normalize_executable_path(
+        r"c:\Program Files\MetaTrader 5\terminal64.exe"
+    )
+
+
 def test_find_mt5_window_ignores_title_match_from_different_executable(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

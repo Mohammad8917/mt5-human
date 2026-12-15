@@ -109,9 +109,8 @@ def test_thread_dpi_context_fails_when_verification_api_is_missing(
         raising=False,
     )
 
-    with pytest.raises(RuntimeError, match="lifecycle cannot be verified"):
-        with _NATIVE_THREAD_DPI_CONTEXT():
-            pytest.fail("discovery must not run without DPI verification APIs")
+    with pytest.raises(RuntimeError, match="lifecycle cannot be verified"), _NATIVE_THREAD_DPI_CONTEXT():
+        pytest.fail("discovery must not run without DPI verification APIs")
 
 
 def test_thread_dpi_context_setup_failure_fails_closed(
@@ -119,9 +118,8 @@ def test_thread_dpi_context_setup_failure_fails_closed(
 ) -> None:
     _fake_thread_dpi_apis(monkeypatch, set_results=[0])
 
-    with pytest.raises(RuntimeError, match="Unable to set the calling thread"):
-        with _NATIVE_THREAD_DPI_CONTEXT():
-            pytest.fail("discovery must not run after DPI setup failure")
+    with pytest.raises(RuntimeError, match="Unable to set the calling thread"), _NATIVE_THREAD_DPI_CONTEXT():
+        pytest.fail("discovery must not run after DPI setup failure")
 
 
 def test_thread_dpi_context_verification_failure_restores_previous_context(
@@ -132,9 +130,8 @@ def test_thread_dpi_context_verification_failure_restores_previous_context(
         verification_results=[0, 1, 1],
     )
 
-    with pytest.raises(RuntimeError, match="Per-monitor-v2 DPI awareness is required"):
-        with _NATIVE_THREAD_DPI_CONTEXT():
-            pytest.fail("unverified DPI context must not enter discovery")
+    with pytest.raises(RuntimeError, match="Per-monitor-v2 DPI awareness is required"), _NATIVE_THREAD_DPI_CONTEXT():
+        pytest.fail("unverified DPI context must not enter discovery")
     assert len(calls) == 2
 
 
@@ -147,9 +144,8 @@ def test_thread_dpi_context_rejects_unexpected_context_during_restore(
         verification_results=[1, 0],
     )
 
-    with pytest.raises(RuntimeError, match="displaced context was not PMv2"):
-        with _NATIVE_THREAD_DPI_CONTEXT():
-            pass
+    with pytest.raises(RuntimeError, match="displaced context was not PMv2"), _NATIVE_THREAD_DPI_CONTEXT():
+        pass
 
 
 def test_thread_dpi_context_is_restored_when_discovery_raises(
@@ -157,9 +153,8 @@ def test_thread_dpi_context_is_restored_when_discovery_raises(
 ) -> None:
     _user32, calls, _comparisons = _fake_thread_dpi_apis(monkeypatch)
 
-    with pytest.raises(ValueError, match="discovery failure"):
-        with _NATIVE_THREAD_DPI_CONTEXT():
-            raise ValueError("discovery failure")
+    with pytest.raises(ValueError, match="discovery failure"), _NATIVE_THREAD_DPI_CONTEXT():
+        raise ValueError("discovery failure")
     assert len(calls) == 2
 
 
@@ -168,9 +163,8 @@ def test_thread_dpi_context_preserves_discovery_and_restore_failures(
 ) -> None:
     _fake_thread_dpi_apis(monkeypatch, set_results=[0x111, 0])
 
-    with pytest.raises(BaseExceptionGroup) as error:
-        with _NATIVE_THREAD_DPI_CONTEXT():
-            raise ValueError("primary discovery failure")
+    with pytest.raises(BaseExceptionGroup) as error, _NATIVE_THREAD_DPI_CONTEXT():
+        raise ValueError("primary discovery failure")
 
     messages = [str(item) for item in error.value.exceptions]
     assert any("primary discovery failure" in message for message in messages)
@@ -185,9 +179,8 @@ def test_thread_dpi_context_restore_failure_is_reported(
         set_results=[0x111, 0],
     )
 
-    with pytest.raises(RuntimeError, match="failed to restore the previous thread DPI context"):
-        with _NATIVE_THREAD_DPI_CONTEXT():
-            pass
+    with pytest.raises(RuntimeError, match="failed to restore the previous thread DPI context"), _NATIVE_THREAD_DPI_CONTEXT():
+        pass
     assert len(calls) == 2
 
 

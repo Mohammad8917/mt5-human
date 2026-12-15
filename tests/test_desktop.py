@@ -60,7 +60,7 @@ def _fake_thread_dpi_apis(
         result = next(results)
         if result:
             state["current"] = value if value != 0xFFFFFFFFFFFFFFFC else initial_context
-        return result
+        return ctypes.c_void_p(result)
 
     def get_context() -> int:
         return state["current"]
@@ -96,6 +96,24 @@ def test_thread_dpi_context_is_set_verified_and_restored(
     assert len(comparisons) == 2
 
 
+def test_thread_dpi_context_fails_when_verification_api_is_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from mt5_human.desktop import window_manager as module
+
+    monkeypatch.setattr(module.sys, "platform", "win32")
+    monkeypatch.setattr(
+        module.ctypes,
+        "windll",
+        SimpleNamespace(user32=SimpleNamespace()),
+        raising=False,
+    )
+
+    with pytest.raises(RuntimeError, match="lifecycle cannot be verified"):
+        with _NATIVE_THREAD_DPI_CONTEXT():
+            pytest.fail("discovery must not run without DPI verification APIs")
+
+
 def test_thread_dpi_context_setup_failure_fails_closed(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -129,6 +147,20 @@ def test_thread_dpi_context_is_restored_when_discovery_raises(
         with _NATIVE_THREAD_DPI_CONTEXT():
             raise ValueError("discovery failure")
     assert len(calls) == 2
+
+
+def test_thread_dpi_context_preserves_discovery_and_restore_failures(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _fake_thread_dpi_apis(monkeypatch, set_results=[0x111, 0])
+
+    with pytest.raises(BaseExceptionGroup) as error:
+        with _NATIVE_THREAD_DPI_CONTEXT():
+            raise ValueError("primary discovery failure")
+
+    messages = [str(item) for item in error.value.exceptions]
+    assert any("primary discovery failure" in message for message in messages)
+    assert any("failed to restore" in message for message in messages)
 
 
 def test_thread_dpi_context_restore_failure_is_reported(

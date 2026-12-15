@@ -110,7 +110,26 @@ src/mt5_human/
 
 - The live capture-to-OCR-to-chart-label-to-SQLite-report path is implemented as the current vertical slice. OCR word boxes are mapped to physical screen rectangles only when matching capture geometry is supplied.
 - Observation, analysis-report, and screenshot-evidence lists expose persistent IDs; each record type supports strict ID lookup and read-only display.
-- The interaction permission policy is deny-first. Authorization decisions are published as audit-only events with `execution_performed=false`; authorization is not execution. A general mouse/keyboard executor is intentionally not part of this workflow and must not be added without a separately reviewed action contract, target validation, and human-confirmation boundary.
-- Chart interpretation is limited to OCR-derived symbol and timeframe labels.
+- The interaction permission policy is deny-first. Authorization decisions are published as audit-only events with `execution_performed=false`; authorization is not execution. Although safe UI action names may appear in the allow-list, a general mouse/keyboard executor is not part of this workflow. Any scoped executor requires a separately reviewed action contract, target validation, fail-closed behavior, and a human-confirmation boundary.
+- Chart interpretation is limited to OCR-derived symbol and timeframe labels. The reader can identify a visible M5 label when it is present; this does not mean the application can switch timeframes or control the chart.
+- The current capture workflow records the chart as it is visibly presented. It does not yet adapt zoom, candle density, price scale, or historical position before capture.
+- Adaptive chart framing (PROD-008) and multi-timeframe navigation/evidence capture (PROD-009) are planned capabilities, not implemented features. Their requirements are tracked in `docs/MT5-Human_Engineering_Debt_Register.md`; the roadmap defines their dependencies and acceptance boundary.
+
+## Planned multi-timeframe workflow — not implemented
+
+The intended default review sequence is:
+
+| Timeframe | Intended role |
+|---|---|
+| H4 | Primary market structure, broader direction, significant swing highs/lows, and major ranges |
+| H1 | Intermediate structure, support/resistance, breakouts, and structure changes |
+| M15 | Setup confirmation, price-action detail, liquidity, and reactions around relevant areas |
+| M5 | Finer inspection of short-term price behavior; preserve the existing M5 label-recognition path |
+
+These are default review timeframes, not a claim that the current application can navigate among them. Availability must be verified for the active symbol and broker terminal; unsupported timeframes must be reported rather than substituted silently.
+
+When implemented and separately accepted, the workflow must be: select the timeframe → change it through the visible MT5 UI → independently verify symbol/timeframe → prepare the chart view using PROD-008 → revalidate the view → capture a fresh screenshot → bind its hash, timestamp, OCR, observation, and report records. A screenshot from before view preparation is not final evidence.
+
+No timeframe switch, chart adjustment, or screenshot requirement authorizes automated order execution. The human remains in control of trading decisions and order entry.
 - Advanced market-structure analysis, signals, backtesting, and automated trading are not implemented. Automated order execution is prohibited by design.
 - Automated unit and integration tests verify software behavior, including the capture-to-analysis pipeline with test-controlled dependencies and data. A successful live run on the target Windows machine is still required to validate the installed MT5 terminal, actual window discovery/focus, configured Tesseract languages, display geometry, and screenshot/OCR quality. CI success does not establish that live-terminal acceptance has passed.

@@ -52,7 +52,7 @@ def _fake_thread_dpi_apis(
     set_calls: list[int] = []
     comparisons: list[int] = []
     results = iter(set_results or [initial_context, 0xFFFFFFFFFFFFFFFC])
-    verifications = iter(verification_results or [1, 1])
+    verifications = iter(verification_results or [1, 1, 1])
 
     def set_context(context: Any) -> int:
         value = context.value
@@ -129,7 +129,7 @@ def test_thread_dpi_context_verification_failure_restores_previous_context(
 ) -> None:
     _user32, calls, _comparisons = _fake_thread_dpi_apis(
         monkeypatch,
-        verification_results=[0, 1],
+        verification_results=[0, 1, 1],
     )
 
     with pytest.raises(RuntimeError, match="Per-monitor-v2 DPI awareness is required"):

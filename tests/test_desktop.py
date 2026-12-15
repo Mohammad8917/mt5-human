@@ -136,7 +136,7 @@ def test_thread_dpi_context_restore_failure_is_reported(
         set_results=[0x111, 0],
     )
 
-    with pytest.raises(RuntimeError, match="Unable to establish and safely restore"):
+    with pytest.raises(RuntimeError, match="failed to restore the previous thread DPI context"):
         with WindowManager._enable_per_monitor_dpi_awareness():
             pass
     assert len(calls) == 2

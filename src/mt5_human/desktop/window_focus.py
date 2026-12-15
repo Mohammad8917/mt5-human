@@ -165,6 +165,11 @@ class WindowFocus:
 
             matches[0].activate()
 
+            active_window = pygetwindow.getActiveWindow()
+            if active_window is None or not self._matches(active_window, window):
+                logger.error("MT5 window did not become the foreground window")
+                return False
+
             minimized, maximized = self._window_state(handle)
             if minimized or not maximized:
                 logger.error(

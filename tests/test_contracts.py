@@ -292,3 +292,24 @@ def test_evidence_immutability(tmp_path: Path) -> None:
     evidence = VisualEvidence(image_path=tmp_path / "capture.png")
     with pytest.raises(FrozenInstanceError):
         evidence.image_path = tmp_path / "replacement.png"
+
+
+@pytest.mark.parametrize(
+    "instant",
+    [
+        datetime(2026, 1, 15, 8, 0, tzinfo=UTC),
+        datetime(2026, 6, 15, 8, 0, tzinfo=UTC),
+        datetime(2026, 11, 15, 8, 0, tzinfo=UTC),
+    ],
+    ids=("iran-winter", "iran-summer", "iran-autumn"),
+)
+def test_iran_display_timezone_has_fixed_utc_plus_three_thirty_offset(
+    instant: datetime,
+) -> None:
+    iran = ZoneInfo("Asia/Tehran")
+
+    displayed = to_display_timezone(instant, iran)
+
+    assert displayed.utcoffset() == timedelta(hours=3, minutes=30)
+    assert displayed.isoformat().endswith("+03:30")
+    assert displayed.astimezone(UTC) == instant

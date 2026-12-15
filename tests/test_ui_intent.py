@@ -66,8 +66,6 @@ def make_audit_event(
     )
 
 
-
-
 def make_completion_evidence(
     *,
     target: WindowTarget | None = None,

@@ -7,6 +7,8 @@ Python: 3.13.17+
 
 import ctypes
 import logging
+import os
+import platform
 import sys
 from dataclasses import FrozenInstanceError
 from datetime import datetime
@@ -709,6 +711,56 @@ def test_screen_capture_saves_png_for_exact_window_region(
     assert capture.desktop_state.screen_width == 1920
     assert capture.desktop_state.screen_height == 1080
     assert capture.desktop_state.window_info == window
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="live MT5 desktop validation requires Windows")
+@pytest.mark.skipif(
+    os.environ.get("MT5_HUMAN_LIVE_DESKTOP") != "1",
+    reason="set MT5_HUMAN_LIVE_DESKTOP=1 for explicit read-only live desktop validation",
+)
+def test_live_mt5_dwm_and_mss_coordinate_alignment(tmp_path: Path) -> None:
+    """Capture the real MT5 window and report native display geometry without UI actions."""
+    from PIL import Image
+
+    import mss
+
+    window = WindowManager().find_mt5_window()
+    assert window is not None, "Configured MT5 window was not found"
+    assert window.window_handle is not None
+    assert window.process_id is not None
+    assert window.width > 0 and window.height > 0
+
+    capture = ScreenCapture(tmp_path / "live-mt5")
+    image_path = capture.capture_window(window)
+    assert image_path is not None, "MSS capture failed for the verified MT5 rectangle"
+    assert capture.desktop_state is not None
+    assert capture.desktop_state.contains_window(window)
+
+    with Image.open(image_path) as screenshot:
+        assert screenshot.size == (window.width, window.height)
+
+    with mss.mss() as desktop:
+        monitor_layout = [dict(monitor) for monitor in desktop.monitors]
+
+    print(
+        "LIVE_MT5_COORDINATE_EVIDENCE",
+        {
+            "windows_platform": platform.platform(),
+            "windows_version": str(sys.getwindowsversion()),
+            "window_handle": window.window_handle,
+            "process_id": window.process_id,
+            "dwm_physical_bounds": {
+                "left": window.left,
+                "top": window.top,
+                "width": window.width,
+                "height": window.height,
+            },
+            "window_dpi_scale": window.dpi_scale,
+            "mss_monitors": monitor_layout,
+            "captured_png_size": (window.width, window.height),
+            "screenshot_path": str(image_path),
+        },
+    )
 
 
 def test_screen_capture_handles_negative_virtual_origin_and_cross_monitor_window(

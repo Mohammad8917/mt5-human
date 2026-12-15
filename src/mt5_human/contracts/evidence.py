@@ -68,7 +68,9 @@ class VisualEvidence:
 
         if self.region is not None:
             if not isinstance(self.region, (list, tuple)):
-                raise TypeError("region must be a list or tuple of exactly four integers")
+                raise TypeError(
+                    "region must be a list or tuple of exactly four integers"
+                )
             if len(self.region) != 4:
                 raise ValueError("region must contain exactly four integers")
             if any(type(value) is not int for value in self.region):

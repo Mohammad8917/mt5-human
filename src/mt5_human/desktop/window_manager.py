@@ -9,10 +9,11 @@ import ctypes
 import logging
 import ntpath
 import sys
+from contextlib import contextmanager
 from dataclasses import dataclass
 from importlib import import_module
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 logger = logging.getLogger(__name__)
 
@@ -122,49 +123,99 @@ class WindowManager:
             kernel32.CloseHandle(process_handle)
 
     @staticmethod
-    def _enable_per_monitor_dpi_awareness() -> None:
-        """Require the exact Per-Monitor-V2 context before reading screen geometry."""
+    @contextmanager
+    def _enable_per_monitor_dpi_awareness() -> Iterator[None]:
+        """Temporarily require exact PMv2 awareness on this thread only."""
         if sys.platform != "win32":
+            yield
             return
 
         from ctypes import wintypes
 
         try:
             user32 = ctypes.windll.user32
-            set_context = getattr(user32, "SetProcessDpiAwarenessContext", None)
-            if set_context is not None:
-                set_context.argtypes = [wintypes.HANDLE]
-                set_context.restype = wintypes.BOOL
-                set_context(wintypes.HANDLE(-4))
-                # Do not return on success: a thread-specific DPI context can
-                # override the process default, so verify this calling thread.
-
-            # A manifest or earlier initialization may already have fixed the
-            # process context. Verify exact PMv2 identity; PER_MONITOR alone is
-            # insufficient because it also accepts the older PMv1 context.
+            set_context = getattr(user32, "SetThreadDpiAwarenessContext", None)
             get_context = getattr(user32, "GetThreadDpiAwarenessContext", None)
             contexts_equal = getattr(user32, "AreDpiAwarenessContextsEqual", None)
-            if get_context is None or contexts_equal is None:
+            if set_context is None or get_context is None or contexts_equal is None:
                 raise RuntimeError(
-                    "Per-monitor-v2 DPI context cannot be verified on this Windows host"
+                    "Per-monitor-v2 DPI context lifecycle cannot be verified on this Windows host"
                 )
 
+            set_context.argtypes = [wintypes.HANDLE]
+            set_context.restype = wintypes.HANDLE
             get_context.argtypes = []
             get_context.restype = wintypes.HANDLE
             contexts_equal.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
             contexts_equal.restype = wintypes.BOOL
 
-            current_context = get_context()
             per_monitor_v2 = wintypes.HANDLE(-4)
-            if contexts_equal(current_context, per_monitor_v2):
-                return
+            previous_context = set_context(per_monitor_v2)
+            if not previous_context:
+                raise RuntimeError(
+                    "Unable to set the calling thread to per-monitor-v2 DPI awareness"
+                )
 
+            def restore_previous_context() -> None:
+                """Restore and verify the exact context displaced by this scope."""
+                displaced_context = set_context(previous_context)
+                if not displaced_context:
+                    raise RuntimeError(
+                        "Windows failed to restore the previous thread DPI context"
+                    )
+                restored_context = get_context()
+                if not restored_context or not contexts_equal(
+                    restored_context,
+                    previous_context,
+                ):
+                    raise RuntimeError(
+                        "The previous thread DPI context was not restored exactly"
+                    )
+
+            try:
+                current_context = get_context()
+                if not current_context or not contexts_equal(
+                    current_context,
+                    per_monitor_v2,
+                ):
+                    raise RuntimeError(
+                        "Per-monitor-v2 DPI awareness is required for reliable MT5 coordinates"
+                    )
+            except BaseException as setup_error:
+                try:
+                    restore_previous_context()
+                except BaseException as restore_error:
+                    raise BaseExceptionGroup(
+                        "DPI setup failed and the previous thread context could not be restored",
+                        [setup_error, restore_error],
+                    ) from None
+                raise
+
+            try:
+                yield
+            except BaseException as operation_error:
+                try:
+                    restore_previous_context()
+                except BaseException as restore_error:
+                    raise BaseExceptionGroup(
+                        "Window discovery failed and thread DPI restoration also failed",
+                        [operation_error, restore_error],
+                    ) from None
+                raise
+            else:
+                restore_previous_context()
+        except BaseException as error:
+            if isinstance(error, (KeyboardInterrupt, SystemExit, GeneratorExit)):
+                raise
+            if isinstance(error, RuntimeError) and (
+                "Per-monitor-v2" in str(error)
+                or "thread DPI context" in str(error)
+                or "DPI setup failed" in str(error)
+                or "Window discovery failed" in str(error)
+            ):
+                raise
             raise RuntimeError(
-                "Per-monitor-v2 DPI awareness is required for reliable MT5 coordinates"
-            )
-        except (AttributeError, OSError, TypeError, ctypes.ArgumentError) as error:
-            raise RuntimeError(
-                "Unable to establish per-monitor-v2 DPI awareness for MT5 coordinates"
+                "Unable to establish and safely restore per-monitor-v2 thread DPI awareness"
             ) from error
 
     @staticmethod
@@ -221,56 +272,56 @@ class WindowManager:
         process's full executable path establish identity. Ambiguous or
         unverifiable candidates fail closed instead of selecting the first one.
         """
-        self._enable_per_monitor_dpi_awareness()
-        pygetwindow: Any = import_module("pygetwindow")
-        windows = pygetwindow.getWindowsWithTitle(title)
+        with self._enable_per_monitor_dpi_awareness():
+            pygetwindow: Any = import_module("pygetwindow")
+            windows = pygetwindow.getWindowsWithTitle(title)
 
-        if not windows:
-            logger.warning("MT5 window not found: %s", title)
-            return None
+            if not windows:
+                logger.warning("MT5 window not found: %s", title)
+                return None
 
-        expected_path = self._normalize_executable_path(self._executable_path)
-        verified: list[tuple[Any, int]] = []
-        for candidate in windows:
-            hwnd = getattr(candidate, "_hWnd", None)
-            if isinstance(hwnd, bool) or not isinstance(hwnd, int) or hwnd <= 0:
-                raise RuntimeError(
-                    "Cannot verify MT5 window identity: native window handle is unavailable"
+            expected_path = self._normalize_executable_path(self._executable_path)
+            verified: list[tuple[Any, int]] = []
+            for candidate in windows:
+                hwnd = getattr(candidate, "_hWnd", None)
+                if isinstance(hwnd, bool) or not isinstance(hwnd, int) or hwnd <= 0:
+                    raise RuntimeError(
+                        "Cannot verify MT5 window identity: native window handle is unavailable"
+                    )
+                try:
+                    process_id = self._window_process_id(hwnd)
+                    executable_path = self._process_executable_path(process_id)
+                except Exception as error:
+                    logger.exception("Unable to verify an MT5 window candidate")
+                    raise RuntimeError(
+                        "Cannot verify MT5 window identity; refusing title-only selection"
+                    ) from error
+
+                if self._normalize_executable_path(executable_path) == expected_path:
+                    verified.append((candidate, process_id))
+
+            if not verified:
+                logger.warning(
+                    "No window matched configured MT5 executable: %s",
+                    self._executable_path,
                 )
-            try:
-                process_id = self._window_process_id(hwnd)
-                executable_path = self._process_executable_path(process_id)
-            except Exception as error:
-                logger.exception("Unable to verify an MT5 window candidate")
+                return None
+
+            if len(verified) != 1:
                 raise RuntimeError(
-                    "Cannot verify MT5 window identity; refusing title-only selection"
-                ) from error
+                    "Multiple windows belong to the configured MT5 executable; "
+                    "refusing ambiguous window selection"
+                )
 
-            if self._normalize_executable_path(executable_path) == expected_path:
-                verified.append((candidate, process_id))
-
-        if not verified:
-            logger.warning(
-                "No window matched configured MT5 executable: %s",
-                self._executable_path,
+            window, process_id = verified[0]
+            left, top, width, height, dpi_scale = self._physical_geometry(window)
+            return WindowInfo(
+                title=window.title,
+                left=left,
+                top=top,
+                width=width,
+                height=height,
+                dpi_scale=dpi_scale,
+                window_handle=int(window._hWnd),
+                process_id=process_id,
             )
-            return None
-
-        if len(verified) != 1:
-            raise RuntimeError(
-                "Multiple windows belong to the configured MT5 executable; "
-                "refusing ambiguous window selection"
-            )
-
-        window, process_id = verified[0]
-        left, top, width, height, dpi_scale = self._physical_geometry(window)
-        return WindowInfo(
-            title=window.title,
-            left=left,
-            top=top,
-            width=width,
-            height=height,
-            dpi_scale=dpi_scale,
-            window_handle=int(window._hWnd),
-            process_id=process_id,
-        )

@@ -261,7 +261,9 @@ def test_visual_evidence_preserves_dataclass_api(tmp_path: Path) -> None:
         "region",
         "integrity_hash",
     )
-    region_field = next(item for item in fields(VisualEvidence) if item.name == "region")
+    region_field = next(
+        item for item in fields(VisualEvidence) if item.name == "region"
+    )
     assert region_field.type == tuple[int, int, int, int] | None
     assert inspect.signature(VisualEvidence).parameters["region"].annotation == (
         tuple[int, int, int, int] | None

@@ -1931,6 +1931,49 @@ def test_native_window_geometry_rejects_invalid_dwm_bounds(
         WindowManager._physical_geometry(SimpleNamespace(_hWnd=321))
 
 
+def test_dwm_physical_geometry_preserves_negative_virtual_screen_coordinates(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from ctypes import wintypes
+
+    from mt5_human.desktop import window_manager as module
+
+    monkeypatch.setattr(module.sys, "platform", "win32")
+
+    def get_frame_bounds(
+        handle: object,
+        attribute: int,
+        pointer: object,
+        size: int,
+    ) -> int:
+        rect = ctypes.cast(pointer, ctypes.POINTER(wintypes.RECT)).contents
+        rect.left = -1280
+        rect.top = -200
+        rect.right = 520
+        rect.bottom = 700
+        return 0
+
+    monkeypatch.setattr(
+        module.ctypes,
+        "windll",
+        SimpleNamespace(
+            user32=SimpleNamespace(GetDpiForWindow=lambda handle: 144),
+            dwmapi=SimpleNamespace(
+                DwmGetWindowAttribute=Mock(side_effect=get_frame_bounds)
+            ),
+        ),
+        raising=False,
+    )
+
+    assert WindowManager._physical_geometry(SimpleNamespace(_hWnd=321)) == (
+        -1280,
+        -200,
+        1800,
+        900,
+        1.5,
+    )
+
+
 def test_physical_geometry_uses_window_coordinates_outside_windows(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

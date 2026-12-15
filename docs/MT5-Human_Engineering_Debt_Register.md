@@ -1,7 +1,7 @@
 # MT5-Human — دفتر بدهی‌های مهندسی
 
 **مخزن:** `Mohammad8917/mt5-human`  
-**شاخهٔ نسخهٔ جاری مستندات:** `docs/test-history-register-20261215` (هم‌ترازی README و ROADMAP با PROD-008/PROD-009)  
+**شاخهٔ نسخهٔ جاری مستندات:** `feature/typed-ui-intent-contract-20261215` (ثبت بازبینی تکمیلی قرارداد intent و شواهد آزمون روی SHA دقیق)  
 **مبنای کد ارزیابی‌شده:** SHA `54b7bba3498a4f2aa06c4cd9881ed325bae91a6b` در `fix/consistent-local-time-display-20261215` (2026-12-15)  
 **مبنای تاریخی بخش‌هایی از Findingها:** شاخه `engineering/complete-capability-chains-20261213`، SHA `47c84f533454bf07094a5bdfa94bd575310d2094`  
 **نوع سند:** دفتر پیگیری و ثبت شواهد؛ وضعیت هر Finding فقط طبق معیار پذیرش و مدرک خودش تغییر می‌کند.  
@@ -21,6 +21,15 @@
 - **داده Runtime:** در tree همان SHA، فایل `data/database/mt5.db` وجود ندارد؛ مسیر `data/screenshots/` فقط `.gitkeep` دارد و هر دو مسیر در `.gitignore` نادیده گرفته شده‌اند.
 - **مواردی که همچنان اثبات‌نشده‌اند:** پذیرش زنده Windows/MT5، دقت استخراج OCR روی دامنه متنوع محیط‌های واقعی، اعمال زنده branch protection، اجرای واقعی Gateهای حاکمیتی و تأیید مستقل Findingها.
 - **قاعده وضعیت:** هیچ Finding صرفاً به دلیل این snapshot یا سبز بودن CI به `CLOSED` تبدیل نمی‌شود. برای هر مورد، شواهد مستقیم، SHA اصلاح، آزمون، CI مربوط و بازبینی مستقل باید جداگانه ثبت شود.
+
+## راستی‌آزمایی تکمیلی Stage A — 2026-12-15
+
+- **کد و شاخه:** `feature/typed-ui-intent-contract-20261215`؛ HEAD ریموت و محلی `e6753d88802641ecad381b016cec5cb51db00118`؛ working tree محلی پاک.
+- **آزمون محلی گزارش‌شده توسط کاربر:** full suite برابر **570 passed in 2.59s**؛ Ruff برای دو فایل قرارداد و تست موفق؛ Mypy بدون خطا در 44 فایل source. نتیجه‌ها فقط به همین SHA و محیط Windows محلی منتسب‌اند.
+- **CI:** صفر workflow run و صفر status check برای این SHA؛ علت قابل مشاهده این است که فیلتر push در `.github/workflows/ci.yml` شاخه feature حاضر را شامل نمی‌شود. این وضعیت «CI موفق» نیست؛ CI هنوز تأیید نشده است.
+- **مقایسه ancestry:** نسبت به مبنای کاری قبلی `2e8449bbb95b9a7a734cff61f82546698ce1ab96`، این شاخه 4 commit جلو و صفر عقب است و فقط چهار فایل تغییر کرده‌اند: `ui_intent.py`، `test_ui_intent.py`، `ROADMAP.md` و همین دفتر. نسبت به `main` با SHA `af3a814991479c5b3d1ab2a1316a217a095834bd`، شاخه 196 commit جلو و صفر عقب است؛ این عدد شامل تاریخچهٔ قبلی شاخه تا مبنای کاری است و با چهار commit اخیر تناقض ندارد.
+- **حاکمیت:** GitHub مقدار `protected=false` و required checks خالی را برای شاخه گزارش کرده است؛ GOV-001 باز می‌ماند. `main` تغییر نکرده است.
+- **تصمیم:** Stage A از نظر تست‌های آفلاین محلی تأیید گزارش‌شده دارد؛ CI مستقل، Gate 1 زنده Windows/MT5 و Gate 2 قابلیت اتکای OCR اثبات نشده‌اند. هیچ executor یا کنترل واقعی چارت مجاز نیست؛ PROD-008 و PROD-009 همچنان OPEN هستند. هیچ PR یا Merge انجام نشده است.
 
 ## سابقهٔ اجرای آزمون‌ها و سیاست جلوگیری از تکرار — 2026-12-15
 
@@ -924,5 +933,6 @@ uv run pytest -q -rs
 - **اصلاح محدود:** نوع immutable به نام `CompletionEvidenceReference` افزوده شد. رویداد `COMPLETED` اکنون علاوه بر `execution_performed=True)، به مرجع شواهد شامل شناسه و نوع action، WindowTarget، نمودار مورد انتظار و مشاهده‌شده، ارجاع screenshot، قالب SHA-256 و زمان capture آگاه از timezone نیاز دارد. مرجع باید با target رویداد منطبق باشد و نمودار مشاهده‌شده باید با نمودار مورد انتظار برابر باشد.
 - **مرز اثبات:** این نوع داده فقط metadata را اعتبارسنجی می‌کند؛ فایل screenshot را باز نمی‌کند، SHA-256 را از بایت‌های واقعی محاسبه/مقایسه نمی‌کند و هویت واقعی HWND/PID/process را تأیید نمی‌کند. بنابراین وجود آن به‌تنهایی اثبات اجرای موفق یا صحت تصویر نیست. این تأییدها باید در verifier مستقل و در مرحلهٔ بعد طراحی شوند.
 - **تست‌های افزوده‌شده:** الزام completion evidence، پذیرش metadata منطبق، رد اختلاف نمودار، رد قالب نامعتبر digest، الزام timestamp آگاه از timezone، تطبیق target و ممنوعیت الصاق completion evidence به تصمیم غیر-COMPLETED.
-- **وضعیت آزمون:** این تغییرات هنوز روی Windows checkout کاربر اجرا نشده‌اند؛ هیچ نتیجهٔ pytest/Ruff/Mypy به این تغییر جدید نسبت داده نمی‌شود.
-- **محدودیت‌های ثابت:** executor، ورودی Mouse/Keyboard، dependency، تغییر سیاست معامله، PR، Merge و تغییر `main` انجام نشده‌اند. PROD-008 و PROD-009 باز می‌مانند.
+- **وضعیت آزمون:** کاربر اجرای محلی Windows را روی HEAD دقیق `e6753d88802641ecad381b016cec5cb51db00118` گزارش و با خروجی Git تأیید کرده است: `uv run pytest -q -rs` برابر **570 passed in 2.59s**؛ `uv run ruff check src/mt5_human/interaction/ui_intent.py tests/test_ui_intent.py` برابر **All checks passed**؛ `uv run mypy src/mt5_human` برابر **Success: no issues found in 44 source files**. شاخه فعال `feature/typed-ui-intent-contract-20261215` و working tree پاک بوده است. این نتایج، گزارش محلی کاربر هستند و اجرای مستقل از سوی بازبین محسوب نمی‌شوند.
+- **وضعیت CI و حاکمیت:** برای SHA فوق GitHub Actions هیچ workflow run و هیچ status check ثبت نکرده است. `ci.yml` در push فقط `main` و `integration/branch-001-pr3-pr4-validation` را هدف می‌گیرد؛ این feature branch در فهرست push نیست و PR یا workflow_dispatch نیز ایجاد/اجرا نشده است. پاسخ زندهٔ GitHub شاخه را `protected=false` و required checks را خالی نشان می‌دهد؛ بنابراین GOV-001 همچنان OPEN است. `main` در SHA `af3a814991479c5b3d1ab2a1316a217a095834bd` باقی مانده است.
+- **محدودیت‌های ثابت:** executor، ورودی Mouse/Keyboard، dependency و تغییر سیاست معامله ایجاد/تغییر نشده‌اند؛ PR، Merge و تغییر `main` انجام نشده‌اند. PROD-008 و PROD-009 باز می‌مانند.

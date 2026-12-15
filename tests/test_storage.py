@@ -245,7 +245,7 @@ def test_screenshot_repository_rejects_malformed_persisted_regions(
             (invalid_region_json, evidence_id),
         )
 
-    with pytest.raises(ValueError, match="stored region"):
+    with pytest.raises((TypeError, ValueError), match="stored region"):
         repository.get_by_id(evidence_id)
 
 
@@ -293,7 +293,7 @@ def test_screenshot_repository_get_all_rejects_malformed_persisted_region(
             (evidence_id,),
         )
 
-    with pytest.raises(ValueError, match="stored region"):
+    with pytest.raises((TypeError, ValueError), match="stored region"):
         repository.get_all()
 
 

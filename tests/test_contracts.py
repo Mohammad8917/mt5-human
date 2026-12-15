@@ -265,11 +265,19 @@ def test_visual_evidence_preserves_dataclass_api(tmp_path: Path) -> None:
         item for item in fields(VisualEvidence) if item.name == "region"
     )
     assert region_field.type == tuple[int, int, int, int] | None
-    assert inspect.signature(VisualEvidence).parameters["region"].annotation == (
-        tuple[int, int, int, int] | None
+    parameters = inspect.signature(VisualEvidence).parameters
+    assert parameters["timestamp"].annotation is datetime
+    assert repr(parameters["timestamp"].default) == "<factory>"
+    assert parameters["region"].annotation == (
+        tuple[int, int, int, int] | list[int] | None
     )
+    assert parameters["region"].default is None
+    assert parameters["integrity_hash"].default is None
     assert asdict(evidence)["region"] == (10, 20, 100, 200)
     assert replace(evidence, region=(1, 2, 3, 4)).region == (1, 2, 3, 4)
+    replaced_from_list = replace(evidence, region=[4, 3, 2, 1])
+    assert replaced_from_list.region == (4, 3, 2, 1)
+    assert type(replaced_from_list.region) is tuple
     assert evidence == VisualEvidence(
         tmp_path / "capture.png",
         timestamp,
@@ -299,11 +307,11 @@ def test_visual_evidence_repr_preserves_dataclass_fields(tmp_path: Path) -> None
 
     representation = repr(evidence)
 
-    assert representation.startswith("VisualEvidence(")
-    assert "image_path=" in representation
-    assert "timestamp=" in representation
-    assert "region=" in representation
-    assert "integrity_hash=" in representation
+    assert representation == (
+        f"VisualEvidence(image_path={evidence.image_path!r}, "
+        f"timestamp={evidence.timestamp!r}, region=(10, 20, 100, 200), "
+        "integrity_hash='sha256:example')"
+    )
 
 
 def test_visual_evidence_timestamp_default_factory_metadata_is_consistent(
@@ -360,9 +368,7 @@ def test_region_runtime_accepts_mutable_input_without_exposing_mutability(
     tmp_path: Path,
 ) -> None:
     source = [10, 20, 100, 200]
-    evidence = VisualEvidence(  # type: ignore[arg-type]
-        image_path=tmp_path / "capture.png", region=source
-    )
+    evidence = VisualEvidence(image_path=tmp_path / "capture.png", region=source)
     source[0] = 999
 
     assert evidence.region == (10, 20, 100, 200)
@@ -371,9 +377,7 @@ def test_region_runtime_accepts_mutable_input_without_exposing_mutability(
 
 def test_region_list_is_normalized_to_independent_tuple(tmp_path: Path) -> None:
     source = [10, 20, 100, 200]
-    evidence = VisualEvidence(  # type: ignore[arg-type]
-        image_path=tmp_path / "capture.png", region=source
-    )
+    evidence = VisualEvidence(image_path=tmp_path / "capture.png", region=source)
     source[0] = 999
     source.append(300)
 

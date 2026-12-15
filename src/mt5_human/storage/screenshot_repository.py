@@ -203,7 +203,7 @@ class ScreenshotRepository:
 
     @staticmethod
     def _row_to_evidence(
-        row: tuple[str | None, str, str | None, str | None],
+        row: tuple[str | None, str, str, str | None],
     ) -> VisualEvidence:
         """Convert a SQLite row into the public VisualEvidence contract."""
         image_path, timestamp, region_json, integrity_hash = row

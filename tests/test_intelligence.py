@@ -51,6 +51,9 @@ def test_analysis_report_rejects_non_string_conclusions(
 def test_analysis_report_accepts_empty_string_conclusion() -> None:
     report = AnalysisReport(observations=(), conclusion="")
     assert report.conclusion == ""
+    assert report.to_dict()["conclusion"] == ""
+    positional_report = AnalysisReport((), "")
+    assert positional_report.conclusion == ""
 
 
 def test_analysis_report_is_frozen(

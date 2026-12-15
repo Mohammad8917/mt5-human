@@ -223,6 +223,9 @@ def test_screenshot_repository_persists_region_as_json_array(
         "[1, 2, 3]",
         "[1, 2, 3, 4, 5]",
         '{"x": 1}',
+        '"region"',
+        "42",
+        "true",
         "not-json",
         "[",
     ],
@@ -246,6 +249,25 @@ def test_screenshot_repository_rejects_malformed_persisted_regions(
         repository.get_by_id(evidence_id)
 
 
+
+def test_screenshot_repository_restores_json_null_region_as_none(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "screenshots.db")
+    repository = ScreenshotRepository()
+    evidence_id = repository.save(VisualEvidence(image_path=Path("chart.png")))
+
+    with database.transaction() as connection:
+        connection.execute(
+            "UPDATE screenshot_evidence SET region = 'null' WHERE id = ?",
+            (evidence_id,),
+        )
+
+    restored = repository.get_by_id(evidence_id)
+    assert restored is not None
+    assert restored.region is None
+
+
 def test_screenshot_repository_rejects_sql_null_region() -> None:
     row = (
         "chart.png",
@@ -255,6 +277,26 @@ def test_screenshot_repository_rejects_sql_null_region() -> None:
     )
     with pytest.raises(TypeError, match="stored region"):
         ScreenshotRepository._row_to_evidence(row)
+
+
+
+def test_screenshot_repository_get_all_rejects_malformed_persisted_region(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "screenshots.db")
+    repository = ScreenshotRepository()
+    evidence_id = repository.save(
+        VisualEvidence(image_path=Path("chart.png"), region=(1, 2, 3, 4))
+    )
+
+    with database.transaction() as connection:
+        connection.execute(
+            "UPDATE screenshot_evidence SET region = 'true' WHERE id = ?",
+            (evidence_id,),
+        )
+
+    with pytest.raises(ValueError, match="stored region"):
+        repository.get_all()
 
 
 def test_save_analysis_report(tmp_path, monkeypatch) -> None:
@@ -763,6 +805,7 @@ def test_screenshot_repository_migrates_legacy_not_null_path_schema(
     restored = ScreenshotRepository().get_by_id(9)
     assert restored is not None
     assert restored.image_path == Path("legacy.png")
+    assert restored.region is None
     with database.get_connection() as migrated:
         info = migrated.execute("PRAGMA table_info(screenshot_evidence)").fetchall()
         image_path_column = next(row for row in info if row[1] == "image_path")
@@ -825,7 +868,7 @@ def test_screenshot_repository_round_trips_validated_region(
     repository = ScreenshotRepository()
     evidence = VisualEvidence(
         image_path=Path("capture.png"),
-        region=[10, 20, 640, 480],  # type: ignore[arg-type]
+        region=[10, 20, 640, 480],
     )
 
     evidence_id = repository.save(evidence)

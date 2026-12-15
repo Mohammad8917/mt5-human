@@ -59,7 +59,7 @@ def _fake_thread_dpi_apis(
         set_calls.append(value)
         result = next(results)
         if result:
-            state["current"] = value if value != 0xFFFFFFFFFFFFFFFC else initial_context
+            state["current"] = value if value == 0xFFFFFFFFFFFFFFFC else initial_context
         return ctypes.c_void_p(result)
 
     def get_context() -> int:

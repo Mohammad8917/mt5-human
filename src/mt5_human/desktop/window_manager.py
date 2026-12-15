@@ -7,6 +7,7 @@ Python: 3.13.17+
 
 import ctypes
 import logging
+import ntpath
 import os
 import sys
 from dataclasses import dataclass
@@ -47,7 +48,7 @@ class WindowManager:
     @staticmethod
     def _normalize_executable_path(path: str | Path) -> str:
         """Normalize a Windows executable path for case-insensitive comparison."""
-        return os.path.normcase(os.path.abspath(os.path.normpath(str(path))))
+        return ntpath.normcase(ntpath.normpath(str(path)))
 
     @staticmethod
     def _window_process_id(window_handle: int) -> int:

@@ -8,7 +8,6 @@ Python: 3.13.17+
 import ctypes
 import logging
 import ntpath
-import os
 import sys
 from dataclasses import dataclass
 from importlib import import_module

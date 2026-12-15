@@ -831,6 +831,8 @@ uv run pytest -q -rs
 
 **تصمیم توقف:** تا زمان بررسی طراحی، اجرای تست‌های آفلاین روی SHA دقیق و عبور Gateهای وابسته، هیچ executor یا کنترل واقعی چارت فعال نشود. PROD-008 و PROD-009 همچنان OPEN باقی می‌مانند.
 
+
+**نتیجهٔ راستی‌آزمایی محلی کاربر (2026-12-15):** کاربر خروجی PowerShell را برای checkout با HEAD دقیق `1f131951e00013f4eb392315d766ef6f98a2fc5b` ارائه کرد. `uv sync --locked --extra dev` موفق؛ `pytest -q -rs` برابر **558 passed in 3.46s**؛ `ruff check .` برابر **All checks passed**؛ `mypy src/mt5_human` برابر **Success: no issues found in 44 source files**؛ `git status --short` خالی بود. این شواهد، تست‌های محلی و ایستای همان checkout را تأیید می‌کند، نه CI مستقل GitHub، Gate زندهٔ Windows/MT5 یا اجرای executor.
 ### مجموعه پیش‌فرض تایم‌فریم‌ها
 
 | تایم‌فریم | نقش تحلیلی پیش‌فرض |

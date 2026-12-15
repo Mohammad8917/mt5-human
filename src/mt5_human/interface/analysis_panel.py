@@ -81,5 +81,5 @@ class AnalysisPanel:
             print(
                 f"  id={record_id} conclusion={report.conclusion} "
                 f"observations={len(report.observations)} "
-                f"timestamp={report.timestamp.isoformat()}"
+                f"timestamp={to_display_timezone(report.timestamp).isoformat()}"
             )

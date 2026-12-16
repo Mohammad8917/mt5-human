@@ -1,10 +1,67 @@
 # MT5-Human — دفتر بدهی‌های مهندسی
 
+**نوع سند:** دفتر بدهی مهندسی، ثبت تصمیم‌ها و پرونده شواهد  
 **مخزن:** `Mohammad8917/mt5-human`  
-**مبنای بررسی ثبت‌شده:** شاخه `engineering/complete-capability-chains-20261213`  
-**SHA مبنا:** `47c84f533454bf07094a5bdfa94bd575310d2094`  
-**نوع سند:** دفتر پیگیری پیشنهادی؛ صرفاً گزارش و ثبت موارد  
-**وضعیت اجرا:** هیچ اصلاح کد، تغییر مخزن، تغییر شاخه، حذف فایل یا ادغامی با ایجاد این سند انجام نمی‌شود.
+**شاخه مبنا (Base):** `engineering/complete-capability-chains-20261213`  
+**SHA مبنا:** `e1bac7088bb95a81527a538e4b471252f7921c7f`  
+**شاخه اصلاح (PR #5 Head):** `remediation/pipe-001-002-atomic-evidence-20261214`  
+**SHA اصلاح پیش از این ویرایش مستند:** `6bdd50a02ecff02622fe3ce576813624ed03dcab`  
+**دامنه تغییرات شاخه:** اصلاح کد/آزمون PIPE-001 و PIPE-002؛ این Commit جاری فقط اصلاح همین فایل دفتر است.  
+**وضعیت اجرایی و Gate پذیرش:** Stage 0 فعال و BLOCKED است. چهار مانع P0 یعنی GOV-001، BRANCH-001، GOV-002 و GOV-003 همچنان OPEN هستند. Stage 1 مجاز نیست. PIPE-001 و PIPE-002 در وضعیت جاری BLOCKED باقی می‌مانند؛ CI موفق، جایگزین بازبینی مستقل یا آزمون واقعی Windows/MT5 نیست. هیچ Finding بسته نشده است. هیچ تغییری در `main` یا شاخه مبنا انجام نشده و PR #5 باید Draft و بدون Merge بماند.
+
+---
+
+## وضعیت اجرایی مرحله‌ای در زمان این ویرایش
+
+- **مرحله مجاز فعلی:** فقط Stage 0؛ دامنه اجرا در این Commit به اصلاح مستندات PR #5 محدود است و به معنی انجام Gateهای Stage 0 نیست.
+- **GOV-001:** OPEN — Rulesets API فهرست خالی برگرداند؛ خواندن Branch Protection endpoint با اتصال فعلی 403/Resource not accessible by integration داد، بنابراین وضعیت protected را از این اتصال نمی‌توان مستقلاً اثبات یا تغییر داد.
+- **BRANCH-001:** OPEN — Base/Head و ancestry و هم‌پوشانی فایل‌های PR #3/#4 بررسی شده؛ دو فایل مشترک وجود دارد و تصمیم نهایی ترتیب ادغام هنوز صادر نشده است.
+- **GOV-002:** OPEN — نسخه فعلی ROADMAP هنوز برنامه قدیمی را بیان می‌کند و Gateهای Stage 0/قانون عدم انتقال بدهی را ندارد؛ نیازمند اصلاح مستندات در تغییر جداگانه است.
+- **GOV-003:** OPEN — بازبین مستقل واجد صلاحیت تعیین و تأیید مستقل ثبت نشده است.
+- **قانون توقف:** تا وقتی حتی یکی از این چهار مانع باز یا اثبات‌نشده است، Stage 0 بسته نمی‌شود و شروع Stage 1 یا هر Batch توسعه‌ای ممنوع است.
+
+---
+
+## ثبت تکمیلی شواهد CI — 2026-12-14
+
+- **PR:** [#5](https://github.com/Mohammad8917/mt5-human/pull/5)
+- **SHA دقیق Head:** `b04435ab063ed2005253d083c235f4358bf33dd8`
+- **Workflow Run:** [49285628966](https://github.com/Mohammad8917/mt5-human/actions/runs/49285628966)
+- **نتیجه Run:** `completed / success`
+- **Windows Job:** `Python 3.13 / windows-latest` — موفق؛ مراحل Run test suite، Run Ruff و Run Mypy همگی موفق.
+- **Ubuntu Job:** `Python 3.13 / ubuntu-latest` — موفق؛ مراحل Run test suite، Run Ruff و Run Mypy همگی موفق.
+- **دامنه اثبات:** این Run موفقیت اجرای خودکار pytest، Ruff و Mypy را روی SHA فوق اثبات می‌کند.
+- **محدودیت اثبات:** این Run به‌تنهایی اجرای واقعی Windows/MT5، کفایت قرارداد Connection تزریق‌شده، UTC بودن Timestamp، انطباق Header، تک‌مسئولیتی Pipeline یا تأیید مستقل را اثبات نمی‌کند.
+- **اثر بر وضعیت Findingها:** هیچ Finding با این Run بسته نمی‌شود؛ PIPE-001 و PIPE-002 همچنان `BLOCKED` هستند و SHA تأیید مستقل ثبت نشده است.
+
+---
+
+## شواهد تکمیلی Stage 0 — بررسی GitHub در 2026-12-14
+
+### GOV-001 — وضعیت دسترسی و حفاظت شاخه
+- Branch metadata endpoint برای `main` مقدار صریح `protected: false` برگرداند؛ بنابراین غیرفعال بودن حفاظت شاخه به‌طور مستقل تأیید شد. SHA فعلی `main`: `af3a814991479c5b3d1ab2a1316a217a095834bd`.
+- درخواست فهرست Rulesets با موفقیت پاسخ `[]` داد؛ هیچ Ruleset در پاسخ GitHub موجود نبود.
+- درخواست جزئیات `GET /branches/main/protection` با اتصال فعلی پاسخ `403 Resource not accessible by integration` داد؛ جزئیات پیکربندی protection قابل خواندن نیست، اما فیلد branch metadata به‌صراحت `protected: false` است.
+- **تصمیم:** GOV-001 باز می‌ماند. برای فعال‌سازی و اثبات protection، دسترسی مدیریتی مخزن و read-back موفق تنظیمات لازم است. هیچ تغییری در تنظیمات یا `main` انجام نشده است.
+
+### BRANCH-001 — مقایسه PR #3 و PR #4
+- PR #3: head `fix/phase1-infrastructure-hardening`، SHA `813349d91b31939d48c47b16c4356b9af3fa703b`، base branch `fix/restore-minimized-mt5-window`، base SHA `87f02de5aa568006ceadd0a02ba13777a58b978a`، 29 commits، 7 فایل.
+- PR #4: head `engineering/complete-capability-chains-20261213`، SHA `e1bac7088bb95a81527a538e4b471252f7921c7f`، همان base branch و همان base SHA، 66 commits، 25 فایل.
+- Merge base هر دو: `87f02de5aa568006ceadd0a02ba13777a58b978a`.
+- مقایسه headها: diverged؛ PR #4 نسبت به PR #3، 66 commit جلو و 29 commit عقب است. بنابراین PR #4 شامل تاریخچه PR #3 نیست و PR #3 نیز داخل PR #4 قرار ندارد.
+- فایل‌های مشترک: `src/mt5_human/storage/observation_repository.py` و `tests/test_storage.py`.
+- Patchهای دو PR در `observation_repository.py` حول serialization داده Observation هم‌پوشانی دارند؛ در `tests/test_storage.py` هر دو انتهای فایل را توسعه داده‌اند، اما تست‌های افزوده‌شده متفاوت‌اند.
+- **تصمیم موقت:** هر دو PR باید بدون Merge بمانند تا تحلیل تطبیق تغییرات و تعارض روی دو فایل مشترک تکمیل و ترتیب ادغام صریحاً تصویب شود. این ثبت، مجوز Merge یا تعیین ترتیب نهایی نیست.
+
+### GOV-002 — وضعیت Roadmap
+- فایل `docs/ROADMAP.md` روی شاخه مبنا هنوز baseline قدیمی (ساختار اولیه و sequence شش‌مرحله‌ای) را توصیف می‌کند.
+- در نسخه بررسی‌شده، Gateهای Stage 0، چهار مانع P0، قانون منع انتقال بدهی و معیار خروج مستقل درج نشده‌اند.
+- **تصمیم:** GOV-002 باز است؛ هم‌ترازی Roadmap و وضعیت رسمی پروژه هنوز انجام نشده است.
+
+### GOV-003 — بازبینی مستقل
+- فهرست Reviewهای PR #5 در GitHub خالی است (`reviews: []`).
+- هیچ بازبین مستقل واجد صلاحیت در شواهد فعلی شناسایی یا تأیید نشده است.
+- **تصمیم:** GOV-003 باز است؛ نام بازبین یا تأیید ساختگی ثبت نمی‌شود.
 
 ---
 
@@ -93,12 +150,26 @@
 - **هشدار:** وجود داده حساس در این فایل فعلاً اثبات‌شده تلقی نمی‌شود.
 
 ### PIPE-001 — مرز تراکنش یکپارچه در Observation Pipeline
-- **اولویت:** P1
-- **وضعیت:** OPEN — ریسک معماری مشاهده‌شده، نیازمند آزمون شکست
-- **موضوع:** مسیر پردازش ابتدا screenshot evidence، سپس OCR، observations و report را ذخیره می‌کند؛ Repositoryها ممکن است connection مستقل داشته باشند.
-- **ریسک:** شکست میانی می‌تواند داده ناقص یا orphaned باقی بگذارد.
-- **کار لازم:** تعریف مرز تراکنش یا راهبرد idempotency/recovery و آزمون failure injection.
-- **معیار پذیرش:** در شکست هر مرحله، وضعیت داده قابل پیش‌بینی و قابل بازیابی باشد؛ تکرار پردازش رکوردهای ناسازگار یا تکراری نسازد.
+- **اولویت / شدت:** P1 / بالا — شکست میانی می‌تواند وضعیت ذخیره‌سازی را ناقص کند.
+- **وضعیت جاری:** `BLOCKED` — اصلاح کد/آزمون و CI موفق ثبت شده؛ بازبینی مستقل انجام نشده و SHA تأیید نهایی وجود ندارد.
+- **تاریخچه وضعیت:** وضعیت پیش از اصلاح: `OPEN`. سپس پس از ثبت اصلاح و شواهد CI به `BLOCKED` تغییر کرد؛ وضعیت `OPEN` صرفاً تاریخی است و وضعیت جاری محسوب نمی‌شود.
+- **دامنه فایل‌ها:** `src/mt5_human/core/observation_pipeline.py`، Repositoryهای observation/screenshot/analysis، `src/mt5_human/storage/database.py` و آزمون‌های Pipeline/Storage.
+- **شواهد مبنا:** SHA مبنا `e1bac7088bb95a81527a538e4b471252f7921c7f`؛ اصلاح اولیه `d492396ee3f153843e671129522648fee2536820`.
+- **علت ریشه‌ای:** پیش از اصلاح، ذخیره‌سازی screenshot، observations و report از مرزهای Repository با connection/commit مستقل عبور می‌کرد؛ شکست میانی می‌توانست بخشی از چرخه را commit کند.
+- **روش بازتولید:** تزریق خطا پس از insert هر یک از screenshot، observation و report؛ سپس بررسی هر سه جدول از طریق connection تازه.
+- **نتیجه مورد انتظار:** هر سه دسته رکورد با یک transaction ثبت شوند یا در هر شکست همگی rollback شوند.
+- **نتیجه واقعی ثبت‌شده:** اجرای اولیه CI روی نسخه اصلاح اولیه شکست خورد (8 تست ناموفق در هر دو سیستم‌عامل). پس از اصلاحات تکمیلی، اجرای CI روی SHA کد/آزمون `9e94ad15270de3cd029a16de88dc7778b45fc7f3` موفق شد؛ بنابراین شواهد آزمون خودکار برای این مسیر ثبت شده است، اما پذیرش نهایی به دلیل نبود بازبینی مستقل و آزمون واقعی Windows/MT5 همچنان BLOCKED است.
+- **ریسک و اثر:** رکورد orphan، report ناقص و از دست‌رفتن قابلیت ردیابی/بازیابی.
+- **اصلاح ثبت‌شده:** OCR و پردازش پیش از transaction؛ یک connection مشترک برای سه Repository؛ commit واحد و rollback هنگام exception.
+- **وابستگی‌ها و موانع:** ترتیب و ایجاد schema وابسته؛ فعال بودن foreign keys؛ سازگاری مسیرهای Repository تزریق‌شده.
+- **آزمون‌های الزامی:** مسیر موفق؛ failure injection بعد از insert هر Repository؛ بررسی صفر بودن رکوردها بعد از rollback با connection مستقل؛ رگرسیون Repositoryهای مستقل؛ عدم ایجاد رکورد تکراری/orphan.
+- **معیار پذیرش:** در هر failure injection، شمارش رکوردهای هر سه جدول پس از reconnect صفر باشد؛ در مسیر موفق هر رکورد دقیقاً یک‌بار ثبت شود؛ کل suite و CI روی SHA واحد موفق باشند.
+- **SHA اصلاح:** `d492396ee3f153843e671129522648fee2536820` (اصلاح اولیه، CI ناموفق)؛ SHA اصلاح نهایی کد/آزمون: `9e94ad15270de3cd029a16de88dc7778b45fc7f3` (CI موفق در Run `49282202909`).
+- **SHA تأیید:** ثبت نشده.
+- **CI:** اجرای اولیه `49280367048` ناموفق بود (Windows: `8 failed, 439 passed, 3 skipped`؛ Ubuntu: `8 failed, 428 passed, 14 skipped`). اجرای موفق `49282202909` مستقیماً روی SHA کد/آزمون `9e94ad15270de3cd029a16de88dc7778b45fc7f3` ثبت شد: Windows `452 passed, 3 skipped`؛ Ubuntu `441 passed, 14 skipped`؛ Ruff موفق؛ Mypy: `Success: no issues found in 42 source files`. اجرای موفق بعدی `49282365172` روی SHA `0afa8d933374aefd7ddbfb47b508a36dd130faaa` نیز ثبت شد؛ این SHA شامل همان کد/آزمون تأییدشده و تغییر مستندات بود. این Run نیز موفق گزارش شده است. هیچ‌یک از این Runها بازبینی مستقل یا اجرای واقعی ترمینال MT5 را اثبات نمی‌کند.
+- **شواهد:** [Run اولیه ناموفق 49280367048](https://github.com/Mohammad8917/mt5-human/actions/runs/49280367048)؛ [Run موفق روی SHA کد/آزمون 9e94ad1 — 49282202909](https://github.com/Mohammad8917/mt5-human/actions/runs/49282202909)؛ [Run موفق روی SHA مستندات 0afa8d9 — 49282365172](https://github.com/Mohammad8917/mt5-human/actions/runs/49282365172)؛ [PR #5](https://github.com/Mohammad8917/mt5-human/pull/5).
+- **بازبین مستقل:** تعیین نشده؛ تأیید مستقل انجام نشده است.
+- **تاریخ بستن:** ندارد؛ Finding باز و BLOCKED است.
 
 ### LIVE-001 — اثبات اجرای آخرین SHA روی Windows و ترمینال واقعی MT5
 - **اولویت:** P1
@@ -123,11 +194,26 @@
 - **معیار پذیرش:** نرخ خطا و موارد پشتیبانی‌نشده اندازه‌گیری و مستند شوند؛ نتیجه نامطمئن به‌عنوان قطعی گزارش نشود.
 
 ### PIPE-002 — یکپارچگی و پیوند Evidence
-- **اولویت:** P1
-- **وضعیت:** OPEN — نیازمند آزمون
-- **موضوع:** رابطه میان screenshot، OCR result، observation و report باید پایدار و قابل ردیابی باشد.
-- **کار لازم:** بررسی شناسه‌ها، ارجاع‌ها، ترتیب ذخیره‌سازی، حذف/بازیابی و رفتار شکست.
-- **معیار پذیرش:** هر گزارش به شواهد اصلی خود قابل ردیابی باشد و هیچ ارجاع شکسته یا evidence بی‌صاحب بدون ثبت وضعیت باقی نماند.
+- **اولویت / شدت:** P1 / بالا — پیوند report به screenshot باید پایدار و قابل ممیزی باشد.
+- **وضعیت جاری:** `BLOCKED` — اصلاح شناسه/FK و CI موفق ثبت شده؛ بازبینی مستقل انجام نشده و SHA تأیید نهایی وجود ندارد.
+- **تاریخچه وضعیت:** وضعیت پیش از اصلاح: `OPEN`. سپس پس از ثبت اصلاح و شواهد CI به `BLOCKED` تغییر کرد؛ وضعیت `OPEN` صرفاً تاریخی است و وضعیت جاری محسوب نمی‌شود.
+- **دامنه فایل‌ها:** `analysis_report.py`، `analysis_repository.py`، `screenshot_repository.py`، `database.py` و آزمون‌های intelligence/storage/application.
+- **شواهد مبنا:** SHA مبنا `e1bac7088bb95a81527a538e4b471252f7921c7f`؛ اصلاح اولیه `d492396ee3f153843e671129522648fee2536820`.
+- **علت ریشه‌ای:** شناسه برگشتی ScreenshotRepository در مدل report پایدار نمی‌شد و schema/JSON مرجع قابل اعتبارسنجی مشترک نداشتند.
+- **روش بازتولید:** ذخیره evidence و report، بازیابی report از connection تازه، تطبیق evidence_id با screenshot؛ اجرای ذخیره report بدون evidence و مهاجرت دیتابیس legacy.
+- **نتیجه مورد انتظار:** شناسه report با رکورد screenshot متناظر باشد؛ FK ارجاع ناموجود را رد کند؛ گزارش‌های legacy بدون شناسه قابل بازیابی بمانند.
+- **نتیجه واقعی ثبت‌شده:** CI نسخه اصلاح اولیه 8 تست را شکست داد؛ از جمله `no such table: main.screenshot_evidence` در Repositoryهای مستقل و ناسازگاری assertion قرارداد `to_dict` با فیلد `evidence_id`. این ایرادها در اصلاحات بعدی پوشش داده شدند و CI روی SHA کد/آزمون نهایی موفق شد. با وجود شواهد CI، پذیرش نهایی به دلیل نبود بازبینی مستقل و آزمون واقعی Windows/MT5 همچنان BLOCKED است.
+- **ریسک و اثر:** ارجاع شکسته، عدم امکان ردیابی مدرک اصلی و شکست ذخیره/بازیابی report.
+- **اصلاح ثبت‌شده:** افزودن evidence_id اختیاری به AnalysisReport، ذخیره در JSON و ستون relational، FK/index، تطبیق JSON و ستون و مهاجرت schema قدیمی. وابستگی schema جدول مرجع در مسیر standalone شناسایی شده و در اصلاح جاری پوشش داده می‌شود.
+- **وابستگی‌ها و موانع:** جدول `screenshot_evidence` باید پیش از ایجاد/استفاده FK تضمین شود؛ قرارداد serialization و payloadهای legacy باید سازگار بمانند.
+- **آزمون‌های الزامی:** round-trip با evidence؛ report بدون evidence؛ FK به شناسه ناموجود؛ mismatch JSON/column؛ migration schema و payload legacy؛ Repository مستقل روی دیتابیس خالی؛ بازیابی screenshot با همان ID.
+- **معیار پذیرش:** شناسه پس از round-trip دقیقاً برابر ID اولیه باشد؛ FK orphan را رد کند؛ legacy بدون evidence_id بازیابی شود؛ ذخیره report مستقل با ID تهی روی دیتابیس خالی موفق باشد؛ کل suite و CI روی SHA واحد موفق باشند.
+- **SHA اصلاح:** `d492396ee3f153843e671129522648fee2536820` (اصلاح اولیه، CI ناموفق)؛ SHA اصلاح نهایی کد/آزمون: `9e94ad15270de3cd029a16de88dc7778b45fc7f3` (CI موفق در Run `49282202909`).
+- **SHA تأیید:** ثبت نشده.
+- **CI:** Run اولیه `49280367048` شکست خورد. اجرای موفق `49282202909` مستقیماً روی SHA کد/آزمون `9e94ad15270de3cd029a16de88dc7778b45fc7f3` با Python 3.13 ثبت شد: Windows `452 passed, 3 skipped`؛ Ubuntu `441 passed, 14 skipped`؛ Ruff موفق؛ Mypy بدون خطا در 42 فایل. اجرای موفق بعدی `49282365172` روی SHA `0afa8d933374aefd7ddbfb47b508a36dd130faaa` نیز ثبت شد؛ این SHA شامل همان کد/آزمون و تغییر مستندات بود. موفقیت CI جایگزین بازبینی مستقل یا آزمون Windows/MT5 واقعی نیست.
+- **شواهد:** [Run اولیه ناموفق 49280367048](https://github.com/Mohammad8917/mt5-human/actions/runs/49280367048)؛ [Run موفق روی SHA کد/آزمون 9e94ad1 — 49282202909](https://github.com/Mohammad8917/mt5-human/actions/runs/49282202909)؛ [Run موفق روی SHA مستندات 0afa8d9 — 49282365172](https://github.com/Mohammad8917/mt5-human/actions/runs/49282365172)؛ [PR #5](https://github.com/Mohammad8917/mt5-human/pull/5).
+- **بازبین مستقل:** تعیین نشده؛ تأیید مستقل انجام نشده است.
+- **تاریخ بستن:** ندارد؛ Finding باز و BLOCKED است.
 
 ---
 

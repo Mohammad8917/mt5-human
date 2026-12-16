@@ -22,30 +22,72 @@ class AnalysisRepository:
     """Store and retrieve immutable analysis reports in SQLite."""
 
     def _ensure_table(self, connection: sqlite3.Connection) -> None:
-        """Create the analysis reports table when it does not exist."""
+        """Ensure evidence schema, then create or migrate the report table."""
+        # SQLite requires the referenced table to exist even for NULL foreign keys.
+        database.ensure_screenshot_evidence_table(connection)
         connection.execute(
             """
             CREATE TABLE IF NOT EXISTS analysis_reports (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                report_json TEXT NOT NULL
+                report_json TEXT NOT NULL,
+                evidence_id INTEGER NULL
+                    REFERENCES screenshot_evidence(id)
             )
             """
         )
+        columns = {
+            str(row[1])
+            for row in connection.execute(
+                "PRAGMA table_info(analysis_reports)"
+            ).fetchall()
+        }
+        if "evidence_id" not in columns:
+            connection.execute(
+                """
+                ALTER TABLE analysis_reports
+                ADD COLUMN evidence_id INTEGER NULL
+                    REFERENCES screenshot_evidence(id)
+                """
+            )
+        connection.execute(
+            """
+            CREATE INDEX IF NOT EXISTS idx_analysis_reports_evidence_id
+            ON analysis_reports(evidence_id)
+            """
+        )
 
-    def save(self, report: AnalysisReport) -> int:
-        """Persist an analysis report and return its generated database ID."""
+    def save(
+        self,
+        report: AnalysisReport,
+        connection: sqlite3.Connection | None = None,
+    ) -> int:
+        """Persist a report, optionally inside a caller-owned transaction."""
         if not isinstance(report, AnalysisReport):
             raise TypeError("report must be an AnalysisReport instance")
-
         report_json = json.dumps(report.to_dict(), ensure_ascii=False)
-        with closing(database.get_connection()) as connection, connection:
-            self._ensure_table(connection)
-            cursor = connection.execute(
-                "INSERT INTO analysis_reports (report_json) VALUES (?)",
-                (report_json,),
+        if connection is not None:
+            return self._save_with_connection(report, report_json, connection)
+        with closing(database.get_connection()) as owned_connection, owned_connection:
+            return self._save_with_connection(
+                report, report_json, owned_connection
             )
-            report_id = cursor.lastrowid
 
+    def _save_with_connection(
+        self,
+        report: AnalysisReport,
+        report_json: str,
+        connection: sqlite3.Connection,
+    ) -> int:
+        """Insert using the supplied connection without committing it."""
+        self._ensure_table(connection)
+        cursor = connection.execute(
+            """
+            INSERT INTO analysis_reports (report_json, evidence_id)
+            VALUES (?, ?)
+            """,
+            (report_json, report.evidence_id),
+        )
+        report_id = cursor.lastrowid
         if report_id is None:
             raise RuntimeError("SQLite did not return an analysis report ID")
         return int(report_id)
@@ -64,33 +106,50 @@ class AnalysisRepository:
         with closing(database.get_connection()) as connection:
             self._ensure_table(connection)
             row = connection.execute(
-                "SELECT report_json FROM analysis_reports WHERE id = ?",
+                "SELECT report_json, evidence_id FROM analysis_reports WHERE id = ?",
                 (report_id,),
             ).fetchone()
 
         if row is None:
             return None
 
-        return self._json_to_report(row[0])
+        return self._json_to_report(row[0], stored_evidence_id=row[1])
 
     def get_all_with_ids(self) -> list[tuple[int, AnalysisReport]]:
         """Return analysis report IDs with records in insertion order."""
         with closing(database.get_connection()) as connection:
             self._ensure_table(connection)
             rows = connection.execute(
-                "SELECT id, report_json FROM analysis_reports ORDER BY id ASC"
+                """
+                SELECT id, report_json, evidence_id
+                FROM analysis_reports
+                ORDER BY id ASC
+                """
             ).fetchall()
 
-        return [(int(row[0]), self._json_to_report(row[1])) for row in rows]
+        return [
+            (
+                int(row[0]),
+                self._json_to_report(row[1], stored_evidence_id=row[2]),
+            )
+            for row in rows
+        ]
 
     def get_all(self) -> list[AnalysisReport]:
         """Return all analysis reports without storage metadata."""
         return [report for _, report in self.get_all_with_ids()]
 
     @staticmethod
-    def _json_to_report(report_json: str) -> AnalysisReport:
-        """Rebuild the public AnalysisReport contract from stored JSON."""
+    def _json_to_report(
+        report_json: str,
+        *,
+        stored_evidence_id: int | None = None,
+    ) -> AnalysisReport:
+        """Rebuild reports, accepting legacy JSON without an evidence reference."""
         payload: dict[str, Any] = json.loads(report_json)
+        payload_evidence_id = payload.get("evidence_id")
+        if payload_evidence_id != stored_evidence_id:
+            raise ValueError("Stored evidence_id does not match report JSON")
         observations = tuple(
             Observation(
                 source=item["source"],
@@ -127,4 +186,5 @@ class AnalysisRepository:
             conclusion=payload["conclusion"],
             evidence=evidence,
             timestamp=datetime.fromisoformat(payload["timestamp"]),
+            evidence_id=stored_evidence_id,
         )

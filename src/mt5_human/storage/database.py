@@ -18,4 +18,21 @@ def get_connection() -> sqlite3.Connection:
     The returned connection is owned by the caller and must be closed by it.
     """
     DATABASE_PATH.parent.mkdir(parents=True, exist_ok=True)
-    return sqlite3.connect(DATABASE_PATH)
+    connection = sqlite3.connect(DATABASE_PATH)
+    connection.execute("PRAGMA foreign_keys = ON")
+    return connection
+
+
+def ensure_screenshot_evidence_table(connection: sqlite3.Connection) -> None:
+    """Create the referenced screenshot evidence table on a supplied connection."""
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS screenshot_evidence (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            image_path TEXT NOT NULL,
+            timestamp TEXT NOT NULL,
+            region TEXT NOT NULL,
+            integrity_hash TEXT
+        )
+        """
+    )

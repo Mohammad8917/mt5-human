@@ -6,6 +6,7 @@ Python: 3.13.17+
 """
 
 import hashlib
+from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -14,6 +15,7 @@ from mt5_human.contracts.evidence import VisualEvidence
 from mt5_human.contracts.observations import Observation
 from mt5_human.desktop.window_manager import WindowInfo
 from mt5_human.intelligence.reasoning.analysis_report import AnalysisReport
+from mt5_human.storage import database
 from mt5_human.storage.analysis_repository import AnalysisRepository
 from mt5_human.storage.observation_repository import ObservationRepository
 from mt5_human.storage.screenshot_repository import ScreenshotRepository
@@ -186,7 +188,7 @@ class ObservationPipeline:
         image_path: Path,
         window_info: WindowInfo | None = None,
     ) -> AnalysisReport:
-        """Process and persist one image, optionally mapping OCR boxes to screen space."""
+        """Analyze first, then atomically persist evidence, observations, and report."""
         path = Path(image_path)
         if not path.is_file():
             raise FileNotFoundError(path)
@@ -196,8 +198,9 @@ class ObservationPipeline:
             timestamp=datetime.now(UTC),
             integrity_hash=self._sha256(path),
         )
-        self._screenshot_repository.save(evidence)
 
+        # Do all non-persistent work before opening the write transaction.
+        # Recognition failures therefore cannot leave orphaned screenshot rows.
         ocr_observation = self._text_recognition.extract_text(
             path,
             confidence_threshold=self._confidence_threshold,
@@ -209,14 +212,32 @@ class ObservationPipeline:
                 window_info,
             )
         chart_observation = self._chart_reader.read_chart(ocr_observation)
+        report_observations = (ocr_observation, chart_observation)
 
-        self._observation_repository.save(ocr_observation)
-        self._observation_repository.save(chart_observation)
+        with closing(database.get_connection()) as connection, connection:
+            # Explicit BEGIN includes schema creation/migration and every insert.
+            connection.execute("BEGIN")
+            evidence_id = self._screenshot_repository.save(
+                evidence,
+                connection=connection,
+            )
+            report = AnalysisReport(
+                observations=report_observations,
+                evidence=evidence,
+                conclusion=self._conclusion(chart_observation),
+                evidence_id=evidence_id,
+            )
+            self._observation_repository.save(
+                ocr_observation,
+                connection=connection,
+            )
+            self._observation_repository.save(
+                chart_observation,
+                connection=connection,
+            )
+            self._analysis_repository.save(
+                report,
+                connection=connection,
+            )
 
-        report = AnalysisReport(
-            observations=(ocr_observation, chart_observation),
-            evidence=evidence,
-            conclusion=self._conclusion(chart_observation),
-        )
-        self._analysis_repository.save(report)
         return report

@@ -20,6 +20,18 @@ class AnalysisReport:
     conclusion: str
     evidence: VisualEvidence | None = None
     timestamp: datetime = field(default_factory=datetime.now)
+    evidence_id: int | None = None
+
+    def __post_init__(self) -> None:
+        """Validate the persisted evidence reference without breaking legacy reports."""
+        if self.evidence_id is None:
+            return
+        if isinstance(self.evidence_id, bool) or not isinstance(self.evidence_id, int):
+            raise TypeError("evidence_id must be an integer or None")
+        if self.evidence_id <= 0:
+            raise ValueError("evidence_id must be positive")
+        if self.evidence is None:
+            raise ValueError("evidence_id requires attached visual evidence")
 
     def to_dict(self) -> dict[str, object]:
         """Return a plain dictionary without performing I/O or analysis."""
@@ -49,6 +61,7 @@ class AnalysisReport:
         return {
             "observations": observations,
             "evidence": evidence,
+            "evidence_id": self.evidence_id,
             "conclusion": self.conclusion,
             "timestamp": self.timestamp.isoformat(),
         }

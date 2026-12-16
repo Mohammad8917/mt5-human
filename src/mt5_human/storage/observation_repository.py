@@ -58,8 +58,17 @@ class ObservationRepository:
             raise RuntimeError("SQLite did not return an observation ID")
         return int(observation_id)
 
+    @staticmethod
+    def _validate_id(observation_id: int) -> None:
+        """Require a positive integer database identifier."""
+        if isinstance(observation_id, bool) or not isinstance(observation_id, int):
+            raise TypeError("observation_id must be an integer")
+        if observation_id <= 0:
+            raise ValueError("observation_id must be positive")
+
     def get_by_id(self, observation_id: int) -> Observation | None:
         """Return one observation by ID, or None when it does not exist."""
+        self._validate_id(observation_id)
         with closing(database.get_connection()) as connection:
             self._ensure_table(connection)
             row = connection.execute(
@@ -76,19 +85,26 @@ class ObservationRepository:
 
         return self._row_to_observation(row)
 
-    def get_all(self) -> list[Observation]:
-        """Return all observations in insertion order."""
+    def get_all_with_ids(self) -> list[tuple[int, Observation]]:
+        """Return observation IDs with their records in insertion order."""
         with closing(database.get_connection()) as connection:
             self._ensure_table(connection)
             rows = connection.execute(
                 """
-                SELECT source, timestamp, confidence, data
+                SELECT id, source, timestamp, confidence, data
                 FROM observations
                 ORDER BY id ASC
                 """
             ).fetchall()
 
-        return [self._row_to_observation(row) for row in rows]
+        return [
+            (int(row[0]), self._row_to_observation(row[1:]))
+            for row in rows
+        ]
+
+    def get_all(self) -> list[Observation]:
+        """Return all observations in insertion order without storage metadata."""
+        return [observation for _, observation in self.get_all_with_ids()]
 
     @staticmethod
     def _row_to_observation(

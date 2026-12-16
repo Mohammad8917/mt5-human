@@ -9,13 +9,17 @@ from pathlib import Path
 
 import pytest
 
+from mt5_human.contracts.evidence import VisualEvidence
 from mt5_human.contracts.observations import Observation
 from mt5_human.core.application import Application
 from mt5_human.core.lifecycle import Lifecycle
+from mt5_human.core.observation_pipeline import ObservationPipeline
 from mt5_human.core.state_manager import AppState, StateManager
 from mt5_human.desktop.desktop_state import DesktopState
 from mt5_human.desktop.window_manager import WindowInfo
 from mt5_human.intelligence.reasoning.analysis_report import AnalysisReport
+from mt5_human.storage import database
+from mt5_human.storage.observation_repository import ObservationRepository
 
 
 def write_config(tmp_path: Path) -> Path:
@@ -37,7 +41,7 @@ def make_report() -> AnalysisReport:
 def test_application_runs_pipeline_and_publishes_completion(
     tmp_path: Path,
 ) -> None:
-    calls: list[Path] = []
+    calls: list[object] = []
     report = make_report()
 
     class FakePipeline:
@@ -46,8 +50,14 @@ def test_application_runs_pipeline_and_publishes_completion(
             return report
 
     class FakeDashboard:
+        def show_observations(self) -> None:
+            calls.append("observations")
+
+        def show_reports(self) -> None:
+            calls.append("reports")
+
         def show_status(self) -> None:
-            calls.append(Path("dashboard-shown"))
+            calls.append("dashboard-shown")
 
     app = Application(
         config_path=str(write_config(tmp_path)),
@@ -56,14 +66,14 @@ def test_application_runs_pipeline_and_publishes_completion(
     )
     completed: list[AnalysisReport] = []
     states: list[AppState] = []
-    app.event_bus.subscribe("analysis.completed", completed.append)
-    app.event_bus.subscribe("application.state_changed", states.append)
+    app.subscribe("analysis.completed", completed.append)
+    app.subscribe("application.state_changed", states.append)
 
     image_path = tmp_path / "capture.png"
     result = app.run(image_path)
 
     assert result is report
-    assert calls == [image_path, Path("dashboard-shown")]
+    assert calls == [image_path, "observations", "reports", "dashboard-shown"]
     assert completed == [report]
     assert states == [AppState.RUNNING, AppState.STOPPED]
     assert app.state_manager.get_state() is AppState.STOPPED
@@ -77,12 +87,24 @@ def test_application_renders_read_only_panels_after_analysis(tmp_path: Path) -> 
     desktop = DesktopState(1920, 1080, 1.5, window)
 
     class FakePipeline:
-        def process(self, image_path: Path) -> AnalysisReport:
+        def process(
+            self,
+            image_path: Path,
+            *,
+            window_info: WindowInfo | None = None,
+        ) -> AnalysisReport:
+            calls.append(("pipeline-window", window_info))
             return report
 
     class FakeDashboard:
+        def show_observations(self) -> None:
+            calls.append("dashboard-observations")
+
+        def show_reports(self) -> None:
+            calls.append("dashboard-reports")
+
         def show_status(self) -> None:
-            calls.append("dashboard")
+            calls.append("dashboard-status")
 
     class FakeTerminalPanel:
         def show_window_info(self, window_info: WindowInfo) -> None:
@@ -91,15 +113,9 @@ def test_application_renders_read_only_panels_after_analysis(tmp_path: Path) -> 
         def show_desktop_state(self, desktop_state: DesktopState | None) -> None:
             calls.append(desktop_state)
 
-        def show_recent_observations(self) -> None:
-            calls.append("observations")
-
     class FakeAnalysisPanel:
         def show_report(self, analysis_report: AnalysisReport) -> None:
             calls.append(analysis_report)
-
-        def show_recent_reports(self) -> None:
-            calls.append("reports")
 
     app = Application(
         config_path=str(write_config(tmp_path)),
@@ -112,7 +128,15 @@ def test_application_renders_read_only_panels_after_analysis(tmp_path: Path) -> 
     assert app.run(
         tmp_path / "capture.png", window_info=window, desktop_state=desktop
     ) is report
-    assert calls == [window, desktop, "observations", report, "reports", "dashboard"]
+    assert calls == [
+        ("pipeline-window", window),
+        window,
+        desktop,
+        "dashboard-observations",
+        report,
+        "dashboard-reports",
+        "dashboard-status",
+    ]
 
 
 def test_application_marks_error_and_stops_lifecycle_on_failure(
@@ -127,7 +151,7 @@ def test_application_marks_error_and_stops_lifecycle_on_failure(
         pipeline=FailingPipeline(),  # type: ignore[arg-type]
     )
     failures: list[dict[str, str]] = []
-    app.event_bus.subscribe("application.failed", failures.append)
+    app.subscribe("application.failed", failures.append)
 
     with pytest.raises(RuntimeError, match="OCR pipeline failed"):
         app.run(tmp_path / "capture.png")
@@ -196,14 +220,28 @@ def test_application_rejects_non_mapping_ocr_configuration(
         Application(config_path=str(config_path))
 
 
-def test_application_authorizes_only_safe_ui_actions(tmp_path: Path) -> None:
+def test_application_authorizes_only_safe_ui_actions_and_audits_decisions(
+    tmp_path: Path,
+) -> None:
     app = Application(config_path=str(write_config(tmp_path)))
+    granted: list[dict[str, object]] = []
+    denied: list[dict[str, object]] = []
+    app.subscribe("interaction.authorization_granted", granted.append)
+    app.subscribe("interaction.authorization_denied", denied.append)
 
-    app.authorize_interaction("switch_symbol")
+    assert app.authorize_interaction(" SWITCH_SYMBOL ") == "switch_symbol"
     with pytest.raises(PermissionError):
         app.authorize_interaction("place_order")
     with pytest.raises(PermissionError):
         app.authorize_interaction("unknown_action")
+
+    assert granted == [
+        {"action": "switch_symbol", "execution_performed": False}
+    ]
+    assert denied == [
+        {"action": "place_order", "execution_performed": False},
+        {"action": "unknown_action", "execution_performed": False},
+    ]
 
 
 def test_application_requires_lifecycle_and_state_manager_to_share_state(
@@ -244,6 +282,21 @@ def test_application_initializes_default_collaborators(tmp_path: Path) -> None:
     assert app.analysis_panel is not None
     assert app.terminal_panel is not None
 
+
+def test_application_composes_one_shared_repository_graph(tmp_path: Path) -> None:
+    app = Application(config_path=str(write_config(tmp_path)))
+
+    assert app.pipeline.observation_repository is app.observation_repository
+    assert app.pipeline.screenshot_repository is app.screenshot_repository
+    assert app.pipeline.analysis_repository is app.analysis_repository
+    assert app.dashboard._observation_repository is app.observation_repository
+    assert app.dashboard._analysis_repository is app.analysis_repository
+    assert app.dashboard._screenshot_repository is app.screenshot_repository
+    assert app.terminal_panel._observation_repository is app.observation_repository
+    assert app.terminal_panel._screenshot_repository is app.screenshot_repository
+    assert app.analysis_panel._analysis_repository is app.analysis_repository
+
+
 def test_application_reuses_state_manager_from_injected_lifecycle(
     tmp_path: Path,
 ) -> None:
@@ -257,3 +310,75 @@ def test_application_reuses_state_manager_from_injected_lifecycle(
 
     assert app.state_manager is state_manager
     assert app.lifecycle is lifecycle
+
+
+def test_application_rejects_split_injected_pipeline_repository_graph(
+    tmp_path: Path,
+) -> None:
+    pipeline = ObservationPipeline()
+
+    with pytest.raises(ValueError, match="must be shared with the injected pipeline"):
+        Application(
+            config_path=str(write_config(tmp_path)),
+            pipeline=pipeline,
+            observation_repository=ObservationRepository(),
+        )
+
+
+def test_application_rejects_mismatched_window_and_desktop_snapshot(
+    tmp_path: Path,
+) -> None:
+    report = make_report()
+
+    class FakePipeline:
+        def process(
+            self,
+            image_path: Path,
+            *,
+            window_info: WindowInfo | None = None,
+        ) -> AnalysisReport:
+            del image_path, window_info
+            return report
+
+    window = WindowInfo("MetaTrader 5", 100, 100, 800, 600)
+    other_window = WindowInfo("MetaTrader 5", 200, 100, 800, 600)
+    desktop = DesktopState(1920, 1080, window_info=other_window)
+    app = Application(
+        config_path=str(write_config(tmp_path)),
+        pipeline=FakePipeline(),  # type: ignore[arg-type]
+    )
+
+    with pytest.raises(ValueError, match="does not match the supplied desktop snapshot"):
+        app.run(
+            tmp_path / "capture.png",
+            window_info=window,
+            desktop_state=desktop,
+        )
+
+
+def test_application_retrieves_all_persisted_record_types_by_id(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "application-records.db")
+    app = Application(config_path=str(write_config(tmp_path)))
+
+    observation = Observation(source="ocr", data={"symbol": "XAUUSD"})
+    report = AnalysisReport(observations=(observation,), conclusion="Human review.")
+    evidence = VisualEvidence(
+        image_path=tmp_path / "capture.png",
+        integrity_hash="sha256:application-evidence",
+    )
+    observation_id = app.observation_repository.save(observation)
+    report_id = app.analysis_repository.save(report)
+    evidence_id = app.screenshot_repository.save(evidence)
+
+    assert app.show_observation_by_id(observation_id) == observation
+    assert app.show_report_by_id(report_id) == report
+    assert app.show_evidence_by_id(evidence_id) == evidence
+
+    output = capsys.readouterr().out
+    assert f"id={observation_id}" in output
+    assert f"id={report_id}" in output
+    assert f"id={evidence_id}" in output

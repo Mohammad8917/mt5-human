@@ -36,7 +36,7 @@ class ObservationRepository:
         if not isinstance(obs, Observation):
             raise TypeError("obs must be an Observation instance")
 
-        data_json = json.dumps(obs.data, ensure_ascii=False)
+        data_json = json.dumps(obs.to_dict()["data"], ensure_ascii=False)
         with closing(database.get_connection()) as connection, connection:
             self._ensure_table(connection)
             cursor = connection.execute(

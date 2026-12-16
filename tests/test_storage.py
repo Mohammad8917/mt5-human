@@ -118,7 +118,7 @@ def test_data_json_serialization(tmp_path, monkeypatch) -> None:
     restored = repository.get_by_id(observation_id)
 
     assert restored is not None
-    assert restored.data == data
+    assert restored.to_dict()["data"] == data
 
 
 def test_save_screenshot_evidence(tmp_path, monkeypatch) -> None:
@@ -335,3 +335,24 @@ def test_screenshot_repository_rejects_invalid_record_type() -> None:
 def test_analysis_repository_rejects_invalid_record_type() -> None:
     with pytest.raises(TypeError, match="report must be an AnalysisReport"):
         AnalysisRepository().save(None)
+
+
+def test_restored_observation_data_remains_deeply_immutable(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr(database, "DATABASE_PATH", tmp_path / "observations.db")
+    repository = ObservationRepository()
+    observation = Observation(
+        source="ocr",
+        data={"nested": {"labels": ["EURUSD", "M15"]}},
+    )
+
+    restored_id = repository.save(observation)
+    restored = repository.get_by_id(restored_id)
+
+    assert restored is not None
+    assert restored == observation
+    snapshot = restored.data
+    snapshot["nested"]["labels"].append("H1")
+    snapshot["nested"]["new"] = "value"
+    assert restored.data == {"nested": {"labels": ["EURUSD", "M15"]}}

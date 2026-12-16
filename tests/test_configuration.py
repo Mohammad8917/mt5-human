@@ -56,16 +56,19 @@ def test_missing_app_version(tmp_path: Path) -> None:
         Configuration(str(config_path)).load()
 
 
-def test_empty_yaml_returns_empty_dict(tmp_path: Path) -> None:
-    config_path = write_config(tmp_path, "")
+@pytest.mark.parametrize("content", ["", "   \n  ", "null\n", "~\n", "# empty config\n"])
+def test_load_rejects_empty_or_null_yaml(tmp_path: Path, content: str) -> None:
+    config_path = write_config(tmp_path, content)
 
-    assert Configuration(str(config_path)).load() == {}
+    with pytest.raises(ValueError, match="empty or contains YAML null"):
+        Configuration(str(config_path)).load()
 
 
 def test_configuration_init() -> None:
     config = Configuration()
 
     assert config.config_path == Path("config/application.yaml")
+
 
 @pytest.mark.parametrize(
     "content",
@@ -95,6 +98,7 @@ def test_load_rejects_blank_required_app_fields(
     with pytest.raises(ValueError, match=missing_field):
         Configuration(str(config_path)).load()
 
+
 def test_load_rejects_missing_app_section(tmp_path: Path) -> None:
     config_path = write_config(tmp_path, "environment: development\n")
 
@@ -116,4 +120,3 @@ def test_load_rejects_non_string_required_app_fields(
 
     with pytest.raises(ValueError, match=invalid_field):
         Configuration(str(config_path)).load()
-

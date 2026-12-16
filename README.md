@@ -61,6 +61,20 @@ Edit `config/application.yaml`:
 
 The application expects to be started from the repository root so the relative configuration and data paths resolve consistently.
 
+## Engineering governance status
+
+**Current gate: Stage 0 — BLOCKED.** No Stage 1 work or development batch is authorized until GOV-001, BRANCH-001, GOV-002, and GOV-003 are closed with verifiable evidence and the supervisor explicitly approves the stage exit.
+
+- No unresolved engineering debt, failed test, open decision, contradiction, or unverified evidence may be transferred to a later stage.
+- CI success is limited to the checks and exact SHA recorded by the workflow; it does not prove live Windows/MT5 execution or independent acceptance.
+- Pull requests remain unmerged unless their integration order, required checks, branch protections, and independent review have been explicitly accepted.
+- The authoritative finding statuses and evidence are maintained in [the Engineering Debt Register](docs/MT5-Human_Engineering_Debt_Register.md); the mandatory sequence and exit criteria are maintained in [the Roadmap](docs/ROADMAP.md).
+- Stage 0 exit requires all four P0 gates to be CLOSED, document consistency, live GitHub control evidence, and a recorded independent review.
+
+This status is a governance gate, not a claim that all listed controls are already implemented.
+
+---
+
 ## Current source layout
 
 ```text
